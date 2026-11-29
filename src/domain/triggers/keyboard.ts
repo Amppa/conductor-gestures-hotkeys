@@ -140,5 +140,5 @@ export function formatHotkeyTrigger(trigger: string): string {
 
   if (remaining) parts.push(remaining);
   const formatted = parts.join(" + ");
-  return isDoubleTap && formatted ? `${formatted} × 2` : formatted;
+  return isDoubleTap && formatted ? `${formatted}, ${formatted}` : formatted;
 }

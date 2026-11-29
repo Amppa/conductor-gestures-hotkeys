@@ -52,7 +52,7 @@ export const GesturesView: React.FC<GesturesViewProps> = ({
     setIsCreating(true);
     setEditingGesture({
       id: createId("gesture"),
-      trigger: screenMode ? "EdgeTop" : buttonMode ? "X1" : "R",
+      trigger: screenMode ? "EdgeTop" : buttonMode ? "" : "R",
       steps: screenMode ? ["WU"] : [],
     });
   };

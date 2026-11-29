@@ -21,8 +21,9 @@ import {
   formatGestureLabel,
 } from "./gestureSymbols";
 import { parseGestureInput } from "../../domain/triggers/gestureInput";
-import { MOUSE_BUTTONS, mouseTriggerKind } from "../../domain/triggerTypes";
+import { mouseTriggerKind } from "../../domain/triggerTypes";
 import { MousePreview } from "./MousePreview";
+import { MouseButtonRecorderPad } from "./MouseButtonRecorderPad";
 import { ScreenZoneEditor } from "./ScreenZoneEditor";
 import { GestureRecorderCanvas } from "./GestureRecorderCanvas";
 
@@ -157,30 +158,11 @@ export const EditGestureDialog: React.FC<EditGestureDialogProps> = ({
     setSteps(parsed.steps);
   };
 
-  // Click mouse SVG button to change trigger
+  // Click mouse SVG button (directional gestures) or capture from recorder pad (button mode)
   const handleSelectTrigger = (newTrigger: GestureTrigger) => {
-    if (!buttonMode) {
-      setTrigger(newTrigger);
-      setCommandText(buildCommandString(newTrigger, steps, t));
-      return;
-    }
-    if ((newTrigger === "X1" || newTrigger === "X2") && trigger === newTrigger) {
-      const next = `${newTrigger}*2`;
-      setTrigger(next);
-      setCommandText(buildCommandString(next, steps, t));
-      return;
-    }
-    if ((newTrigger === "X1" || newTrigger === "X2") && trigger === `${newTrigger}*2`) {
-      setTrigger("");
-      setCommandText("");
-      return;
-    }
-    const selected = trigger.replace(/\*2$/, "").split("+").filter(Boolean);
-    const next = MOUSE_BUTTONS.filter((key) =>
-      key === newTrigger ? !selected.includes(key) : selected.includes(key),
-    ).join("+");
-    setTrigger(next);
-    setCommandText(buildCommandString(next, steps, t));
+    setError(null);
+    setTrigger(newTrigger);
+    setCommandText(buildCommandString(newTrigger, steps, t));
   };
 
   // Click 3x3 arrow grid button to append stroke
@@ -211,6 +193,21 @@ export const EditGestureDialog: React.FC<EditGestureDialogProps> = ({
     });
   };
 
+  const commandSection = (
+    <>
+      <div className={styles.formRow}>
+        <Subtitle2 className={styles.rowLabel}>{t("dialogs.command")}：</Subtitle2>
+        <Input
+          className={styles.rowInput}
+          value={commandText}
+          onChange={(_, data) => handleCommandTextChange(data.value)}
+          placeholder={t(buttonMode ? "gestures.buttonRecorderEmpty" : "dialogs.gestureStrokePlaceholder")}
+        />
+      </div>
+      {error && <div role="alert">{t(`gestures.${error}`)}</div>}
+    </>
+  );
+
   return (
     <Dialog open={open} onOpenChange={(_, data) => !data.open && onCancel()}>
       <DialogSurface className={styles.surface}>
@@ -218,21 +215,11 @@ export const EditGestureDialog: React.FC<EditGestureDialogProps> = ({
           <DialogTitle>{t(isCreating ? "common.add" : "common.edit")}</DialogTitle>
 
           <DialogContent className={styles.content}>
-            {/* Command */}
-            <div className={styles.formRow}>
-              <Subtitle2 className={styles.rowLabel}>{t("dialogs.command")}：</Subtitle2>
-              <Input
-                className={styles.rowInput}
-                value={commandText}
-                onChange={(_, data) => handleCommandTextChange(data.value)}
-                placeholder={t("dialogs.gestureStrokePlaceholder")}
-              />
-            </div>
-            {error && <div role="alert">{t(`gestures.${error}`)}</div>}
-
-            {screenMode && <ScreenZoneEditor trigger={trigger} steps={steps} onChange={(next, nextSteps) => {
-              setTrigger(next); setSteps(nextSteps); setCommandText(buildCommandString(next, nextSteps, t));
-            }} />}
+            {screenMode && (
+              <ScreenZoneEditor trigger={trigger} steps={steps} onChange={(next, nextSteps) => {
+                setTrigger(next); setSteps(nextSteps); setCommandText(buildCommandString(next, nextSteps, t));
+              }} />
+            )}
             {!screenMode && !buttonMode && <TabList
               selectedValue={activeTab}
               onTabSelect={(_, data) => setActiveTab(data.value as GestureDialogTab)}
@@ -246,30 +233,41 @@ export const EditGestureDialog: React.FC<EditGestureDialogProps> = ({
               </Tab>
             </TabList>}
 
-            {/* Standard Mode: Mouse SVG on the left, 3x3 Arrow Grid on the right */}
-            {!screenMode && activeTab === "standard" && (
+            {/* Button Mode: 1. Description -> 2. Detection Pad -> 3. Editable Command */}
+            {!screenMode && buttonMode && (
               <>
-              <div style={{ whiteSpace: "pre-line" }}>{t(buttonMode ? "gestures.buttonDescription" : "gestures.inputDescription")}</div>
+                <div style={{ whiteSpace: "pre-line" }}>{t("gestures.buttonDescription")}</div>
+                <MouseButtonRecorderPad
+                  currentTrigger={trigger}
+                  onCapture={handleSelectTrigger}
+                />
+              </>
+            )}
+
+            {/* Standard Mode: Mouse SVG on the left, 3x3 Arrow Grid on the right */}
+            {!screenMode && !buttonMode && activeTab === "standard" && (
+              <>
+              <div style={{ whiteSpace: "pre-line" }}>{t("gestures.inputDescription")}</div>
               <div className={styles.standardContentRow}>
                 <div className={styles.mouseCol}>
                   <MousePreview
-                    allowLeft={buttonMode}
-                    allowMiddle={buttonMode}
-                    hideLeftMiddleLabels={!buttonMode}
+                    allowLeft={false}
+                    allowMiddle={false}
+                    hideLeftMiddleLabels
                     selectedTrigger={trigger}
                     onSelectTrigger={handleSelectTrigger}
                   />
                 </div>
-                {!buttonMode && <div aria-hidden="true" style={{ alignSelf: "stretch", width: 1, backgroundColor: tokens.colorNeutralStroke2 }} />}
-                {!buttonMode && <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 6 }}>
+                <div aria-hidden="true" style={{ alignSelf: "stretch", width: 1, backgroundColor: tokens.colorNeutralStroke2 }} />
+                <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 6 }}>
                   <Button onClick={() => handleAddArrow("WU")}>{t("triggers.wheelUp")}</Button>
                   <svg width="64" height="88" viewBox="0 0 64 88" aria-hidden="true">
                     <rect x="12" y="2" width="40" height="84" rx="20" fill={tokens.colorNeutralBackground4} stroke={tokens.colorNeutralStroke1} strokeWidth="1.2" />
                     {[22, 33, 44, 55, 66].map((y) => <path key={y} d={`M20 ${y} H44`} stroke={tokens.colorNeutralStroke2} strokeWidth="1.2" />)}
                   </svg>
                   <Button onClick={() => handleAddArrow("WD")}>{t("triggers.wheelDown")}</Button>
-                </div>}
-                {!buttonMode && <div className={styles.gridCol}>
+                </div>
+                <div className={styles.gridCol}>
                   <div className={styles.arrowGrid}>
                     {DIRECTION_BUTTONS.map((btn, idx) => (
                       <Button
@@ -283,7 +281,7 @@ export const EditGestureDialog: React.FC<EditGestureDialogProps> = ({
                       </Button>
                     ))}
                   </div>
-                </div>}
+                </div>
               </div>
               </>
             )}
@@ -297,6 +295,8 @@ export const EditGestureDialog: React.FC<EditGestureDialogProps> = ({
                 />
               </div>
             )}
+
+            {commandSection}
           </DialogContent>
 
           <DialogActions>

@@ -122,10 +122,13 @@
     "CornerTR": "右上角"
   },
   "gestures": {
-    "buttonDescription": "支援 X1、X2 單按／連按兩下及滑鼠組合鍵（再點一次 X1／X2 可切換連按兩下）；不支援 L、M、R 單按。",
+    "buttonDescription": "支援滑鼠側鍵單按或點兩下（如 X1、X2）。\n支援多鍵組合（如 L+R、L+X1、R+X1）。\n不支援左鍵 L、中鍵 M、右鍵 R 單按或點兩下。",
+    "buttonRecorderZone": "滑鼠按鍵偵測區",
+    "buttonRecorderEmpty": "尚未觸發",
+    "buttonRecorderHolding": "按住中：{{combo}}",
     "unsupportedMouseGesture": "目前只支援 R、X1、X2 的純方向或單一滾輪手勢；不支援方向與滾輪混合，組合鍵請使用按鍵觸發。",
     "wrongMousePage": "請依目前類別設定觸發方式：按鍵觸發不含移動，方向與滾輪手勢不可混用。",
-    "leftOnlyUnsupported": "左鍵不能單獨作為觸發鍵，請搭配其他滑鼠按鍵。",
+    "leftOnlyUnsupported": "左鍵不能單獨作為觸發鍵。",
     "inputDescription": "手勢必須是「按下觸發鍵、移動、放開觸發鍵」或是「按下觸發鍵、捲動」\n觸發鍵只限右鍵、側鍵 X1、X2",
     "invalidStroke": "觸發方式不合法，請使用有效的方向或滾輪上下操作，並檢查逗號。",
     "singleClickUnsupported": "此滑鼠按鍵不支援單擊觸發，請加入方向筆畫或滾輪操作。",
