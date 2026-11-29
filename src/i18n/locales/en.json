@@ -246,6 +246,8 @@
     "act-page-bottom": "Go to Bottom",
     "act-scroll-up-3x": "Scroll Up 3x",
     "act-scroll-down-3x": "Scroll Down 3x",
+    "act-scroll-left": "Scroll Left",
+    "act-scroll-right": "Scroll Right",
     "act-video-speed-up": "Video Speed Up",
     "act-video-speed-down": "Video Speed Down",
     "act-mute": "Toggle Mute",

@@ -246,6 +246,8 @@
     "act-page-bottom": "移至頁尾",
     "act-scroll-up-3x": "向上捲動三倍",
     "act-scroll-down-3x": "向下捲動三倍",
+    "act-scroll-left": "左滾動",
+    "act-scroll-right": "右滾動",
     "act-video-speed-up": "影片加速",
     "act-video-speed-down": "影片減速",
     "act-mute": "靜音切換",

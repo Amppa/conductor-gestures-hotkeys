@@ -357,6 +357,8 @@ fn default_action_templates() -> Vec<ActionTemplate> {
         action_template("act-page-bottom", "Go to Bottom", "keys", "^{End}"),
         action_template("act-scroll-up-3x", "Scroll Up 3x", "keys", "{WheelUp 3}"),
         action_template("act-scroll-down-3x", "Scroll Down 3x", "keys", "{WheelDown 3}"),
+        action_template("act-scroll-left", "Scroll Left", "keys", "{WheelLeft}"),
+        action_template("act-scroll-right", "Scroll Right", "keys", "{WheelRight}"),
         action_template("act-video-speed-up", "Video Speed Up", "keys", "+{.}"),
         action_template("act-video-speed-down", "Video Speed Down", "keys", "+{,}"),
         action_template("act-mute", "Toggle Mute", "keys", "{Volume_Mute}"),
@@ -558,6 +560,18 @@ fn default_targets() -> Vec<Target> {
                     true,
                     gesture("r-wd", "R + Wheel Down", "R", &["WD"]),
                     action("act-scroll-down-3x", "Scroll Down 3x", "keys", "{WheelDown 3}"),
+                ),
+                binding(
+                    "g-r-wu-scroll-right",
+                    false,
+                    gesture("r-wu", "R + Wheel Up", "R", &["WU"]),
+                    action("act-scroll-right", "Scroll Right", "keys", "{WheelRight}"),
+                ),
+                binding(
+                    "g-r-wd-scroll-left",
+                    false,
+                    gesture("r-wd", "R + Wheel Down", "R", &["WD"]),
+                    action("act-scroll-left", "Scroll Left", "keys", "{WheelLeft}"),
                 ),
                 binding(
                     "g-page-top",

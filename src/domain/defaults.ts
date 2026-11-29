@@ -166,6 +166,36 @@ export const DEFAULT_TARGETS: Target[] = [
         },
       },
       {
+        id: "g-r-wu-scroll-right",
+        enabled: false,
+        gesture: {
+          id: "r-wu",
+          trigger: "R",
+          steps: ["WU"],
+        },
+        action: {
+          id: "act-scroll-right",
+          name: "Scroll Right",
+          type: "keys",
+          value: "{WheelRight}",
+        },
+      },
+      {
+        id: "g-r-wd-scroll-left",
+        enabled: false,
+        gesture: {
+          id: "r-wd",
+          trigger: "R",
+          steps: ["WD"],
+        },
+        action: {
+          id: "act-scroll-left",
+          name: "Scroll Left",
+          type: "keys",
+          value: "{WheelLeft}",
+        },
+      },
+      {
         id: "g-page-top",
         enabled: true,
         gesture: {
@@ -418,6 +448,8 @@ export const DEFAULT_CONFIG: AppConfig = {
     { id: "act-page-bottom", name: "Go to Bottom", type: "keys", value: "^{End}" },
     { id: "act-scroll-up-3x", name: "Scroll Up 3x", type: "keys", value: "{WheelUp 3}" },
     { id: "act-scroll-down-3x", name: "Scroll Down 3x", type: "keys", value: "{WheelDown 3}" },
+    { id: "act-scroll-left", name: "Scroll Left", type: "keys", value: "{WheelLeft}" },
+    { id: "act-scroll-right", name: "Scroll Right", type: "keys", value: "{WheelRight}" },
     { id: "act-video-speed-up", name: "Video Speed Up", type: "keys", value: "+{.}" },
     { id: "act-video-speed-down", name: "Video Speed Down", type: "keys", value: "+{,}" },
     { id: "act-mute", name: "Toggle Mute", type: "keys", value: "{Volume_Mute}" },
