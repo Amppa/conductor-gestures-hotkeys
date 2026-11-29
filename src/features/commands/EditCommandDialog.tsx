@@ -1,5 +1,5 @@
 import { ACTION_TYPE_LABEL_KEYS } from "./commandPresets";
-import React, { useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   Dialog,
@@ -63,6 +63,7 @@ const useStyles = makeStyles({
 
 interface EditCommandDialogProps {
   open: boolean;
+  isCreating?: boolean;
   action: Action;
   category?: CommandCategory;
   onSave: (updated: Action) => void;
@@ -71,6 +72,7 @@ interface EditCommandDialogProps {
 
 export const EditCommandDialog: React.FC<EditCommandDialogProps> = ({
   open,
+  isCreating = false,
   action,
   category = getCommandCategory(action),
   onSave,
@@ -86,13 +88,27 @@ export const EditCommandDialog: React.FC<EditCommandDialogProps> = ({
   const [value, setValue] = useState(initialValue);
   const [scriptMode, setScriptMode] = useState<ScriptMode>(initialType === "ahk" ? "script" : "other");
   const [recording, setRecording] = useState(false);
+  const nameInputRef = useRef<HTMLInputElement>(null);
   const shortcutInputRef = useRef<HTMLInputElement>(null);
   const autoNameEnabled = useRef(
-    !action.name.trim() ||
+    isCreating ||
+      !action.name.trim() ||
       action.name === t("actions.newActionName") ||
       action.name === t("dialogs.unnamedAction"),
   );
   const drafts = useRef<Partial<Record<ActionType, string>>>({ [initialType]: initialValue });
+
+  useEffect(() => {
+    if (!open) return;
+    const frameId = requestAnimationFrame(() => {
+      if (isCreating && category === "keyboardCommands") {
+        shortcutInputRef.current?.focus();
+      } else {
+        nameInputRef.current?.focus();
+      }
+    });
+    return () => cancelAnimationFrame(frameId);
+  }, [open, isCreating, category]);
 
   const formatShortcutDisplay = (ahkValue: string) =>
     ahkValue ? fromAhkKey(ahkValue).replace(/\+/g, " + ") : "";
@@ -145,24 +161,38 @@ export const EditCommandDialog: React.FC<EditCommandDialogProps> = ({
     ? hasShortcutBaseKey(value)
     : !recording && (type === "noop" || Boolean(value.trim()));
 
+  const nameSection = (
+    <div className={styles.section}>
+      <Subtitle2>{t("actions.name")}：</Subtitle2>
+      <Input
+        ref={nameInputRef}
+        value={name}
+        onChange={(_, data) => {
+          autoNameEnabled.current = !data.value.trim();
+          setName(data.value);
+        }}
+        placeholder={t("dialogs.actionNamePlaceholder")}
+      />
+    </div>
+  );
+
   return (
-    <Dialog open={open} onOpenChange={(_, data) => !data.open && onCancel()}>
+    <Dialog
+      open={open}
+      onOpenChange={(_, data) => {
+        if (
+          !data.open &&
+          !(data.type === "escapeKeyDown" && document.activeElement === shortcutInputRef.current)
+        ) {
+          onCancel();
+        }
+      }}
+    >
       <DialogSurface>
         <DialogBody>
-          <DialogTitle>{t("dialogs.editAction")}</DialogTitle>
+          <DialogTitle>{t(isCreating ? "common.add" : "common.edit")}</DialogTitle>
           <DialogContent className={styles.content}>
-            {/* Action Name */}
-            <div className={styles.section}>
-              <Subtitle2>{t("actions.name")}：</Subtitle2>
-              <Input
-                value={name}
-                onChange={(_, data) => {
-                  autoNameEnabled.current = !data.value.trim();
-                  setName(data.value);
-                }}
-                placeholder={t("dialogs.actionNamePlaceholder")}
-              />
-            </div>
+            {category !== "keyboardCommands" && nameSection}
 
             {category === "scriptCommands" && (
               <TabList selectedValue={scriptMode} onTabSelect={(_, data) => switchScriptMode(data.value as ScriptMode)}>
@@ -252,6 +282,8 @@ export const EditCommandDialog: React.FC<EditCommandDialogProps> = ({
                     ))}
                   </Dropdown>
                 </div>
+
+                {nameSection}
               </>
             )}
 

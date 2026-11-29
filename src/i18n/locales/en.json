@@ -122,7 +122,7 @@
     "CornerTR": "Corner TR"
   },
   "gestures": {
-    "buttonDescription": "Supports X1/X2 clicks and mouse button chords. L/M/R clicks alone are not supported. Executes on release.",
+    "buttonDescription": "Supports X1/X2 click, double-click (click X1/X2 again to toggle × 2), and mouse button chords. L/M/R clicks alone are not supported.",
     "unsupportedMouseGesture": "Gestures support R, X1 or X2 with directions or one wheel direction. Mixed direction and wheel input is not supported; use button triggers for chords.",
     "wrongMousePage": "Match the selected category: button triggers have no movement, and direction and wheel gestures cannot be mixed.",
     "leftOnlyUnsupported": "The left button must be combined with another mouse button.",
@@ -146,7 +146,7 @@
     "deleteTip": "Delete hotkey trigger template"
   },
   "actions": {
-    "name": "Name",
+    "name": "Display Name",
     "tableName": "Name",
     "tableAction": "Command",
     "addAction": "Add Command",
@@ -160,17 +160,16 @@
     "presetPlayPause": "Play / pause",
     "presetMediaNext": "Next track",
     "presetMediaPrevious": "Previous track",
-    "commandShortcut": "Custom",
+    "commandShortcut": "Shortcut",
     "commandScript": "Script",
     "commandOther": "Other",
     "shortcutDone": "Done",
-    "shortcutSpecialKey": "Special key",
-    "shortcutStartRecord": "Start recording",
+    "shortcutSpecialKey": "Special Key (Optional)",
+    "shortcutStartRecord": "Click and press shortcut",
     "save": "Save",
     "cancel": "Cancel",
     "close": "Close",
     "gestureStrokePlaceholder": "e.g. R→↘",
-    "editAction": "Edit Action",
     "addProcess": "Add Executable Process",
     "manualTitle": "Manual executable name:",
     "manualPlaceholder": "e.g. code.exe or acad.exe",

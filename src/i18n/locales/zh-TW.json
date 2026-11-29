@@ -122,7 +122,7 @@
     "CornerTR": "右上角"
   },
   "gestures": {
-    "buttonDescription": "支援 X1、X2 單按及滑鼠組合鍵；不支援 L、M、R 單按。放開時執行。",
+    "buttonDescription": "支援 X1、X2 單按／連按兩下及滑鼠組合鍵（再點一次 X1／X2 可切換連按兩下）；不支援 L、M、R 單按。",
     "unsupportedMouseGesture": "目前只支援 R、X1、X2 的純方向或單一滾輪手勢；不支援方向與滾輪混合，組合鍵請使用按鍵觸發。",
     "wrongMousePage": "請依目前類別設定觸發方式：按鍵觸發不含移動，方向與滾輪手勢不可混用。",
     "leftOnlyUnsupported": "左鍵不能單獨作為觸發鍵，請搭配其他滑鼠按鍵。",
@@ -146,7 +146,7 @@
     "deleteTip": "刪除鍵盤觸發範本"
   },
   "actions": {
-    "name": "名稱",
+    "name": "顯示名稱",
     "tableName": "名稱",
     "tableAction": "執行指令",
     "addAction": "新增指令",
@@ -160,17 +160,16 @@
     "presetPlayPause": "播放／暫停",
     "presetMediaNext": "下一首",
     "presetMediaPrevious": "上一首",
-    "commandShortcut": "自訂",
+    "commandShortcut": "快速鍵",
     "commandScript": "腳本",
     "commandOther": "其他",
     "shortcutDone": "完成",
-    "shortcutSpecialKey": "特殊鍵",
-    "shortcutStartRecord": "開始錄製",
+    "shortcutSpecialKey": "特殊鍵（選用）",
+    "shortcutStartRecord": "點擊後按下快速鍵",
     "save": "儲存",
     "cancel": "取消",
     "close": "關閉",
     "gestureStrokePlaceholder": "例如 R→↘",
-    "editAction": "編輯動作",
     "addProcess": "新增目標程式執行檔",
     "manualTitle": "手動輸入執行檔名：",
     "manualPlaceholder": "例如：code.exe 或 acad.exe",

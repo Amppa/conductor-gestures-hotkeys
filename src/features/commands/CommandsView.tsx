@@ -51,7 +51,7 @@ export const CommandsView: React.FC<CommandsViewProps> = ({
     setIsCreating(true);
     setEditingAction({
       id: createId("action"),
-      name: t("actions.newActionName"),
+      name: category === "keyboardCommands" ? "" : t("actions.newActionName"),
       type: category === "scriptCommands" ? "ahk" : "keys",
       value: "",
     });
@@ -145,6 +145,7 @@ export const CommandsView: React.FC<CommandsViewProps> = ({
       {editingAction && (
         <EditCommandDialog
           open={!!editingAction}
+          isCreating={isCreating}
           action={editingAction}
           category={category}
           onSave={handleSaveAction}
