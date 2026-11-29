@@ -81,18 +81,27 @@ UpdatePauseState() {
 
 ResetGestureState() {
     global gState, gSteps, gChordWheelTriggered
-    gState := STATE_IDLE
-    gSteps := []
-    gChordWheelTriggered := false
-    SetTimer(TrackGesture, 0)
-    HideGestureOSD()
-    ReleaseGeneratedKeys()
     global gCapturedButtons, gNativeLeftDown
-    SetTimer(TrackLeftPassthrough, 0)
-    if gNativeLeftDown
+    prevCrit := Critical("On")
+    needLeftUp := false
+    try {
+        gState := STATE_IDLE
+        gSteps := []
+        gChordWheelTriggered := false
+        SetTimer(TrackGesture, 0)
+        HideGestureOSD()
+        ReleaseGeneratedKeys()
+        SetTimer(TrackLeftPassthrough, 0)
+        if gNativeLeftDown {
+            gNativeLeftDown := false
+            needLeftUp := true
+        }
+        gCapturedButtons.Clear()
+    } finally {
+        Critical(prevCrit)
+    }
+    if needLeftUp
         SendEvent("{LButton Up}")
-    gNativeLeftDown := false
-    gCapturedButtons.Clear()
 }
 
 SetMouseTriggers(triggers) {
@@ -150,29 +159,34 @@ ShouldCaptureMouse(button) {
 
 OnMouseDown(button) {
     global gCapturedButtons, gState, gTrigger, gNativeLeftDown, gPendingLeftX, gPendingLeftY
-    for captured, consumed in gCapturedButtons {
-        if consumed {
-            gCapturedButtons[button] := true
-            return
+    prevCrit := Critical("On")
+    try {
+        for captured, consumed in gCapturedButtons {
+            if consumed {
+                gCapturedButtons[button] := true
+                return
+            }
         }
+        gCapturedButtons[button] := false
+        held := HeldMouseButtons()
+        held[button] := true
+        trigger := MouseTriggerForHeld(held)
+        if (button == "LButton" && trigger == "") {
+            MouseGetPos(&gPendingLeftX, &gPendingLeftY)
+            SetTimer(TrackLeftPassthrough, 10)
+        }
+        if (trigger == "" || (gState != STATE_IDLE && trigger == gTrigger))
+            return
+        ; End a native left-button hold when it becomes part of a gesture chord.
+        SetTimer(TrackLeftPassthrough, 0)
+        if (InStr(trigger, "LButton") && gNativeLeftDown) {
+            SendEvent("{LButton Up}")
+            gNativeLeftDown := false
+        }
+        OnTriggerDown(trigger)
+    } finally {
+        Critical(prevCrit)
     }
-    gCapturedButtons[button] := false
-    held := HeldMouseButtons()
-    held[button] := true
-    trigger := MouseTriggerForHeld(held)
-    if (button == "LButton" && trigger == "") {
-        MouseGetPos(&gPendingLeftX, &gPendingLeftY)
-        SetTimer(TrackLeftPassthrough, 10)
-    }
-    if (trigger == "" || (gState != STATE_IDLE && trigger == gTrigger))
-        return
-    ; End a native left-button hold when it becomes part of a gesture chord.
-    SetTimer(TrackLeftPassthrough, 0)
-    if (InStr(trigger, "LButton") && gNativeLeftDown) {
-        SendEvent("{LButton Up}")
-        gNativeLeftDown := false
-    }
-    OnTriggerDown(trigger)
 }
 
 ; Delay a left-only press until movement or release so stationary L-first chords
@@ -195,25 +209,39 @@ TrackLeftPassthrough() {
 
 OnMouseUp(button) {
     global gCapturedButtons, gState, gTrigger, gNativeLeftDown
-    if !gCapturedButtons.Has(button)
-        return
-    used := gCapturedButtons[button]
-    gCapturedButtons.Delete(button)
-    if (button == "LButton") {
-        SetTimer(TrackLeftPassthrough, 0)
-        if gNativeLeftDown {
-            SendEvent("{LButton Up}")
-            gNativeLeftDown := false
+    prevCrit := Critical("On")
+    needLeftUp := false
+    needTriggerUp := false
+    needPassthrough := false
+    try {
+        if !gCapturedButtons.Has(button)
             return
+        used := gCapturedButtons[button]
+        gCapturedButtons.Delete(button)
+        if (button == "LButton") {
+            SetTimer(TrackLeftPassthrough, 0)
+            if gNativeLeftDown {
+                gNativeLeftDown := false
+                needLeftUp := true
+                return
+            }
         }
+        if (gState != STATE_IDLE && InStr("+" gTrigger "+", "+" button "+")) {
+            for captured, _ in gCapturedButtons
+                gCapturedButtons[captured] := true
+            needTriggerUp := true
+        } else if !used {
+            needPassthrough := true
+        }
+    } finally {
+        Critical(prevCrit)
     }
-    if (gState != STATE_IDLE && InStr("+" gTrigger "+", "+" button "+")) {
-        for captured, _ in gCapturedButtons
-            gCapturedButtons[captured] := true
+    if needLeftUp
+        SendEvent("{LButton Up}")
+    else if needTriggerUp
         OnTriggerUp(button)
-    } else if !used {
+    else if needPassthrough
         SendEvent("{" button "}")
-    }
 }
 
 ; Release any synthetic keys held by generated remap hotkeys so pausing never
@@ -500,10 +528,15 @@ ScheduleHideGestureOSD() {
 
 HideGestureOSD() {
     global gHudGui
-    if (gHudGui != "") {
-        gHudGui.Hide()
+    prevCrit := Critical("On")
+    try {
+        if (gHudGui != "") {
+            gHudGui.Hide()
+        }
+        ClearTrail()
+    } finally {
+        Critical(prevCrit)
     }
-    ClearTrail()
 }
 
 ; ------------------------------------------------------------------------------
@@ -577,9 +610,14 @@ PollHotCorner() {
                 procName := WinGetProcessName(winHwnd)
             }
             if (!gFnIsProcessDisabled(procName) && gFnGetGestureActionName(spatial, "", procName) != "") {
-                LogGesture("HotCorner Triggered: " . spatial . " Process: " . procName)
-                UpdateGestureOSD(spatial, [], procName)
-                ScheduleHideGestureOSD()
+                prevCrit := Critical("On")
+                try {
+                    LogGesture("HotCorner Triggered: " . spatial . " Process: " . procName)
+                    UpdateGestureOSD(spatial, [], procName)
+                    ScheduleHideGestureOSD()
+                } finally {
+                    Critical(prevCrit)
+                }
                 gFnDispatchGestureAction(spatial, "", procName)
             }
         }
@@ -637,55 +675,63 @@ OnTriggerDown(btnName) {
     ; Chords are click-only triggers; skip stroke tracking so hand jitter does not cancel them.
     if (!isChord)
         SetTimer(TrackGesture, 10)
+    else
+        SetTimer(TrackGesture, 0)
 }
 
 TrackGesture() {
     global gState, gTrigger, gStartX, gStartY, gLastX, gLastY, gTrailPrevX, gTrailPrevY, gSteps
     global gStartProcess, gThreshold, gStepThreshold
 
-    if (gState == STATE_IDLE) {
-        SetTimer(TrackGesture, 0)
-        return
-    }
-
-    MouseGetPos(&curX, &curY)
-    dxTotal := curX - gStartX
-    dyTotal := curY - gStartY
-    totalDist := Sqrt(dxTotal * dxTotal + dyTotal * dyTotal)
-
-    if (gState == STATE_PENDING) {
-        if (totalDist >= gThreshold) {
-            gState := STATE_DRAWING
-            dir := GetDirection(dxTotal, dyTotal)
-            gSteps.Push(dir)
-            DrawTrailSegment(gStartX, gStartY, curX, curY)
-            gLastX := curX
-            gLastY := curY
-            gTrailPrevX := curX
-            gTrailPrevY := curY
-            UpdateGestureOSD(gTrigger, gSteps, gStartProcess)
-        }
-    } else if (gState == STATE_DRAWING) {
-        ; Continuous visual trail line
-        if (curX != gTrailPrevX || curY != gTrailPrevY) {
-            DrawTrailSegment(gTrailPrevX, gTrailPrevY, curX, curY)
-            gTrailPrevX := curX
-            gTrailPrevY := curY
+    ; Prevent button-release hotkeys from interrupting mid-tick and having this timer cancel HideGestureOSD on resume.
+    prevCrit := Critical("On")
+    try {
+        if (gState == STATE_IDLE) {
+            SetTimer(TrackGesture, 0)
+            return
         }
 
-        dxStep := curX - gLastX
-        dyStep := curY - gLastY
-        stepDist := Sqrt(dxStep * dxStep + dyStep * dyStep)
+        MouseGetPos(&curX, &curY)
+        dxTotal := curX - gStartX
+        dyTotal := curY - gStartY
+        totalDist := Sqrt(dxTotal * dxTotal + dyTotal * dyTotal)
 
-        if (stepDist >= gStepThreshold) {
-            dir := GetDirection(dxStep, dyStep)
-            if (gSteps.Length == 0 || gSteps[gSteps.Length] != dir) {
+        if (gState == STATE_PENDING) {
+            if (totalDist >= gThreshold) {
+                gState := STATE_DRAWING
+                dir := GetDirection(dxTotal, dyTotal)
                 gSteps.Push(dir)
+                DrawTrailSegment(gStartX, gStartY, curX, curY)
+                gLastX := curX
+                gLastY := curY
+                gTrailPrevX := curX
+                gTrailPrevY := curY
                 UpdateGestureOSD(gTrigger, gSteps, gStartProcess)
             }
-            gLastX := curX
-            gLastY := curY
+        } else if (gState == STATE_DRAWING) {
+            ; Continuous visual trail line
+            if (curX != gTrailPrevX || curY != gTrailPrevY) {
+                DrawTrailSegment(gTrailPrevX, gTrailPrevY, curX, curY)
+                gTrailPrevX := curX
+                gTrailPrevY := curY
+            }
+
+            dxStep := curX - gLastX
+            dyStep := curY - gLastY
+            stepDist := Sqrt(dxStep * dxStep + dyStep * dyStep)
+
+            if (stepDist >= gStepThreshold) {
+                dir := GetDirection(dxStep, dyStep)
+                if (gSteps.Length == 0 || gSteps[gSteps.Length] != dir) {
+                    gSteps.Push(dir)
+                    UpdateGestureOSD(gTrigger, gSteps, gStartProcess)
+                }
+                gLastX := curX
+                gLastY := curY
+            }
         }
+    } finally {
+        Critical(prevCrit)
     }
 }
 
@@ -693,40 +739,50 @@ OnTriggerUp(btnName) {
     global gState, gTrigger, gSteps, gStartProcess, gStartX, gStartY
     global gFnDispatchGestureAction, gChordWheelTriggered
 
-    SetTimer(TrackGesture, 0)
+    prevCrit := Critical("On")
+    mode := ""
+    trig := gTrigger
+    proc := gStartProcess
+    stepStr := ""
+    try {
+        SetTimer(TrackGesture, 0)
 
-    ; If chord wheel was executed while holding this button, suppress native button click
-    if (gChordWheelTriggered) {
-        gState := STATE_IDLE
-        gChordWheelTriggered := false
-        ScheduleHideGestureOSD()
-        return
-    }
-
-    if (gState == STATE_PENDING) {
-        ; Normal click passthrough
-        gState := STATE_IDLE
-        HideGestureOSD()
-        if !gFnDispatchGestureAction(gTrigger, "", gStartProcess)
-            SendEvent("{" btnName "}")
-        return
-    }
-
-    if (gState == STATE_DRAWING) {
-        gState := STATE_IDLE
-        stepStr := ""
-        for i, s in gSteps {
-            stepStr .= (i == 1 ? "" : ",") . s
+        ; If chord wheel was executed while holding this button, suppress native button click
+        if (gChordWheelTriggered) {
+            gState := STATE_IDLE
+            gChordWheelTriggered := false
+            ScheduleHideGestureOSD()
+            return
         }
-        LogGesture("Gesture Release: Trigger=" . gTrigger . " Steps=" . stepStr . " Process=" . gStartProcess)
-        UpdateGestureOSD(gTrigger, gSteps, gStartProcess)
-        ScheduleHideGestureOSD()
-        gFnDispatchGestureAction(gTrigger, stepStr, gStartProcess)
-        return
+
+        if (gState == STATE_PENDING) {
+            ; Normal click passthrough
+            gState := STATE_IDLE
+            HideGestureOSD()
+            mode := "pending"
+        } else if (gState == STATE_DRAWING) {
+            gState := STATE_IDLE
+            for i, s in gSteps {
+                stepStr .= (i == 1 ? "" : ",") . s
+            }
+            LogGesture("Gesture Release: Trigger=" . trig . " Steps=" . stepStr . " Process=" . proc)
+            UpdateGestureOSD(trig, gSteps, proc)
+            ScheduleHideGestureOSD()
+            mode := "drawing"
+        } else {
+            gState := STATE_IDLE
+            HideGestureOSD()
+        }
+    } finally {
+        Critical(prevCrit)
     }
 
-    gState := STATE_IDLE
-    HideGestureOSD()
+    if (mode == "pending") {
+        if !gFnDispatchGestureAction(trig, "", proc)
+            SendEvent("{" btnName "}")
+    } else if (mode == "drawing") {
+        gFnDispatchGestureAction(trig, stepStr, proc)
+    }
 }
 
 ; ------------------------------------------------------------------------------
@@ -775,9 +831,14 @@ HandleSpatialWheel(wheelDir) {
     if (gFnGetGestureActionName(spatial, wheelDir, procName) == "")
         return false
 
-    LogGesture("Spatial Wheel: " . spatial . " Wheel=" . wheelDir . " Process=" . procName)
-    UpdateGestureOSD(spatial, [wheelDir], procName)
-    ScheduleHideGestureOSD()
+    prevCrit := Critical("On")
+    try {
+        LogGesture("Spatial Wheel: " . spatial . " Wheel=" . wheelDir . " Process=" . procName)
+        UpdateGestureOSD(spatial, [wheelDir], procName)
+        ScheduleHideGestureOSD()
+    } finally {
+        Critical(prevCrit)
+    }
 
     return gFnDispatchGestureAction(spatial, wheelDir, procName)
 }
@@ -789,21 +850,33 @@ HandleChordWheel(wheelDir) {
     global gState, gTrigger, gStartProcess, gChordWheelTriggered, gFnDispatchGestureAction
     global gSteps, gIsPaused
 
-    if (gIsPaused)
-        return false
+    prevCrit := Critical("On")
+    trig := ""
+    proc := ""
+    shouldDispatch := false
+    try {
+        if (gIsPaused)
+            return false
 
-    if (gState != STATE_PENDING && gState != STATE_DRAWING)
-        return false
+        if (gState != STATE_PENDING && gState != STATE_DRAWING)
+            return false
 
-    gChordWheelTriggered := true
-    if (InStr(gTrigger, "+") || gSteps.Length > 0)
-        return true
-    SetTimer(TrackGesture, 0)
-    LogGesture("Chord Wheel: Trigger=" . gTrigger . " Wheel=" . wheelDir . " Process=" . gStartProcess)
-    UpdateGestureOSD(gTrigger, [wheelDir], gStartProcess)
-    ScheduleHideGestureOSD()
+        gChordWheelTriggered := true
+        if (InStr(gTrigger, "+") || gSteps.Length > 0)
+            return true
+        SetTimer(TrackGesture, 0)
+        trig := gTrigger
+        proc := gStartProcess
+        LogGesture("Chord Wheel: Trigger=" . trig . " Wheel=" . wheelDir . " Process=" . proc)
+        UpdateGestureOSD(trig, [wheelDir], proc)
+        ScheduleHideGestureOSD()
+        shouldDispatch := true
+    } finally {
+        Critical(prevCrit)
+    }
 
-    gFnDispatchGestureAction(gTrigger, wheelDir, gStartProcess)
+    if shouldDispatch
+        gFnDispatchGestureAction(trig, wheelDir, proc)
     return true
 }
 

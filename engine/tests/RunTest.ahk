@@ -245,6 +245,21 @@ disabledWheelCaptured := ShouldCaptureSpatialWheel("WU")
 gEdgeScrollEnabled := true
 gTestResults.Push({ name: "Unbound Or Disabled Spatial Wheel Is Not Captured", pass: !unboundWheelCaptured && !disabledWheelCaptured, actual: "pass-through" })
 
+; Gesture release hides OSD after gOsdDurationMs and does not leak Critical mode.
+prevOsdMs := gOsdDurationMs
+gOsdDurationMs := 50
+gState := STATE_DRAWING
+gTrigger := "RButton"
+gSteps := ["R"]
+gStartProcess := "chrome.exe"
+OnTriggerUp("RButton")
+osdVisibleAfterUp := (gHudGui != "" && DllCall("IsWindowVisible", "Ptr", gHudGui.Hwnd) != 0)
+critLeakedAfterUp := (A_IsCritical != 0)
+Sleep(120)
+osdHiddenAfterDelay := (gHudGui != "" && DllCall("IsWindowVisible", "Ptr", gHudGui.Hwnd) == 0)
+gOsdDurationMs := prevOsdMs
+gTestResults.Push({ name: "OSD Auto-Hides After Release Without Leaking Critical", pass: osdVisibleAfterUp && osdHiddenAfterDelay && !critLeakedAfterUp, actual: "vis=" osdVisibleAfterUp ",hid=" osdHiddenAfterDelay ",crit=" critLeakedAfterUp })
+
 ; Compile Summary Report to JSON
 allPassed := true
 jsonItems := ""
