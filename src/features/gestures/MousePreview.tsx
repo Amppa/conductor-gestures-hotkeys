@@ -111,7 +111,7 @@ export const MousePreview: React.FC<MousePreviewProps> = ({
 }) => {
   const styles = useStyles();
 
-  const selected = selectedTrigger.split("+");
+  const selected = selectedTrigger.replace(/\*2$/, "").split("+");
   const isL = selected.includes("L");
   const isR = selected.includes("R");
   const isM = selected.includes("M");

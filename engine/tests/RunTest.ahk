@@ -260,6 +260,44 @@ osdHiddenAfterDelay := (gHudGui != "" && DllCall("IsWindowVisible", "Ptr", gHudG
 gOsdDurationMs := prevOsdMs
 gTestResults.Push({ name: "OSD Auto-Hides After Release Without Leaking Critical", pass: osdVisibleAfterUp && osdHiddenAfterDelay && !critLeakedAfterUp, actual: "vis=" osdVisibleAfterUp ",hid=" osdHiddenAfterDelay ",crit=" critLeakedAfterUp })
 
+; Buffered X1 double-tap suppresses single-click and dispatches XButton1*2 on second tap.
+prevDoubleMs := gDoubleTapMs
+prevActionGetter := gFnGetGestureActionName
+gDoubleTapMs := 60
+gFnGetGestureActionName := (trigger, steps, proc) => (trigger == "XButton1*2" && steps == "") ? "Copy" : ""
+gDispatchCount := 0
+gLastDispatched := { trigger: "", steps: "", proc: "" }
+gState := STATE_PENDING
+gTrigger := "XButton1"
+gSteps := []
+gStartProcess := "chrome.exe"
+OnTriggerUp("XButton1")
+bufferedFirst := (gDispatchCount == 0 && gPendingClickBtn == "XButton1")
+gState := STATE_PENDING
+gTrigger := "XButton1"
+gSteps := []
+gStartProcess := "chrome.exe"
+OnTriggerUp("XButton1")
+doubleFired := (gDispatchCount == 1 && gLastDispatched.trigger == "XButton1*2" && gPendingClickBtn == "")
+Sleep(90)
+noLateSingle := (gDispatchCount == 1)
+gTestResults.Push({ name: "Buffered X1 Double-Tap Dispatches Once Without Single Click", pass: bufferedFirst && doubleFired && noLateSingle, actual: "cnt=" gDispatchCount ",trig=" gLastDispatched.trigger })
+
+; Buffered X1 single-tap flushes XButton1 after gDoubleTapMs when no second tap arrives.
+gDispatchCount := 0
+gLastDispatched := { trigger: "", steps: "", proc: "" }
+gState := STATE_PENDING
+gTrigger := "XButton1"
+gSteps := []
+gStartProcess := "chrome.exe"
+OnTriggerUp("XButton1")
+pendingBeforeTimeout := (gDispatchCount == 0)
+Sleep(100)
+flushedSingle := (gDispatchCount == 1 && gLastDispatched.trigger == "XButton1" && gPendingClickBtn == "")
+gDoubleTapMs := prevDoubleMs
+gFnGetGestureActionName := prevActionGetter
+gTestResults.Push({ name: "Buffered X1 Single-Tap Flushes After Double-Tap Window", pass: pendingBeforeTimeout && flushedSingle, actual: "cnt=" gDispatchCount ",trig=" gLastDispatched.trigger })
+
 ; Compile Summary Report to JSON
 allPassed := true
 jsonItems := ""

@@ -4,12 +4,14 @@ import { parseSteps, StrokeInput } from "./stroke";
 
 export function parseMouseInput(raw: string, fallback = "R"): StrokeInput {
   const text = raw.trim();
-  const source = /^(?:X[12]|[LMR])(?:\+(?:X[12]|[LMR]))*/.exec(text)?.[0];
+  const doubleTap = /^(X[12])\s*(?:\*|×|x)\s*2(?=$|[\s,])/i.exec(text);
+  const source = doubleTap ? `${doubleTap[1].toUpperCase()}*2` : /^(?:X[12]|[LMR])(?:\+(?:X[12]|[LMR]))*/.exec(text)?.[0];
   const trigger = normalizeTrigger(source ?? fallback);
-  const parsed = parseSteps(source ? text.slice(source.length) : text);
+  const consumedLen = doubleTap ? doubleTap[0].length : (source?.length ?? 0);
+  const parsed = parseSteps(source ? text.slice(consumedLen) : text);
   let error = parsed.error;
   if (!text || !isMouseTrigger(trigger)) error = "invalidStroke";
-  else if (source && new Set(source.split("+")).size !== source.split("+").length) error = "invalidStroke";
+  else if (source && !doubleTap && new Set(source.split("+")).size !== source.split("+").length) error = "invalidStroke";
   else if (trigger === "L") error = "leftOnlyUnsupported";
   else if (trigger === "M") error = "unsupportedMouseGesture";
   else if (!error && !parsed.steps.length && trigger === "R") error = "singleClickUnsupported";

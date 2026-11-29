@@ -2,8 +2,13 @@ import { Gesture, GestureTrigger } from "./types";
 import { SCREEN_ZONES } from "./triggers/screen";
 
 export const MOUSE_BUTTONS = ["L", "M", "R", "X1", "X2"] as const;
+export const MOUSE_DOUBLE_TAP_TRIGGERS = ["X1*2", "X2*2"] as const;
 export const TRIGGER_CATEGORIES = ["gestures", "mouseButtons", "screen", "hotkeys"] as const;
 export type TriggerCategory = typeof TRIGGER_CATEGORIES[number];
+
+export function isMouseDoubleTapTrigger(trigger: string): boolean {
+  return MOUSE_DOUBLE_TAP_TRIGGERS.some((item) => item === trigger);
+}
 
 export function getTriggerCategory(template: Gesture): TriggerCategory {
   if (isScreenTemplate(template)) return "screen";
@@ -13,6 +18,7 @@ export function getTriggerCategory(template: Gesture): TriggerCategory {
 
 export function mouseTriggerKind(gesture: Pick<Gesture, "trigger" | "steps">): "buttons" | "direction" | "wheel" | null {
   if (!isMouseTrigger(gesture.trigger) || gesture.trigger === "L") return null;
+  if (isMouseDoubleTapTrigger(gesture.trigger)) return gesture.steps.length === 0 ? "buttons" : null;
   if (!gesture.steps.length) return gesture.trigger.includes("+") || ["X1", "X2"].includes(gesture.trigger) ? "buttons" : null;
   if (gesture.trigger.includes("+")) return null;
   if (gesture.trigger === "M") return null;
@@ -51,6 +57,7 @@ export function isKeyboardTrigger(trigger: GestureTrigger): boolean {
 }
 
 export function isMouseTrigger(trigger: string): boolean {
+  if (isMouseDoubleTapTrigger(trigger)) return true;
   return trigger.split("+").every((key) => MOUSE_BUTTONS.some((button) => button === key));
 }
 

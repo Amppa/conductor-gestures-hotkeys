@@ -55,8 +55,12 @@ export function formatTriggerSymbol(trigger: string): string {
       return "L";
     case "X1":
       return "X1";
+    case "X1*2":
+      return "X1 × 2";
     case "X2":
       return "X2";
+    case "X2*2":
+      return "X2 × 2";
     default:
       return normalized;
   }

@@ -164,7 +164,18 @@ export const EditGestureDialog: React.FC<EditGestureDialogProps> = ({
       setCommandText(buildCommandString(newTrigger, steps, t));
       return;
     }
-    const selected = trigger.split("+");
+    if ((newTrigger === "X1" || newTrigger === "X2") && trigger === newTrigger) {
+      const next = `${newTrigger}*2`;
+      setTrigger(next);
+      setCommandText(buildCommandString(next, steps, t));
+      return;
+    }
+    if ((newTrigger === "X1" || newTrigger === "X2") && trigger === `${newTrigger}*2`) {
+      setTrigger("");
+      setCommandText("");
+      return;
+    }
+    const selected = trigger.replace(/\*2$/, "").split("+").filter(Boolean);
     const next = MOUSE_BUTTONS.filter((key) =>
       key === newTrigger ? !selected.includes(key) : selected.includes(key),
     ).join("+");

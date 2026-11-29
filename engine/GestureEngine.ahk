@@ -43,6 +43,8 @@ global gCapturedButtons := Map()
 global gNativeLeftDown := false
 global gPendingLeftX := 0
 global gPendingLeftY := 0
+global gPendingClickBtn := ""
+global gPendingClickProc := ""
 ; Placeholders; the generated script replaces these with its own maps.
 global gGeneratedRemapState := Map()
 global gGeneratedRemapDestinationCounts := Map()
@@ -89,6 +91,7 @@ ResetGestureState() {
         gSteps := []
         gChordWheelTriggered := false
         SetTimer(TrackGesture, 0)
+        ClearPendingMouseClick()
         HideGestureOSD()
         ReleaseGeneratedKeys()
         SetTimer(TrackLeftPassthrough, 0)
@@ -331,7 +334,9 @@ FormatTriggerName(trig) {
         case "MButton", "M": return "M(中鍵)"
         case "LButton", "L": return "L(左鍵)"
         case "XButton1", "X1": return "X1(側鍵1)"
+        case "XButton1*2", "X1*2": return "X1(側鍵1) × 2"
         case "XButton2", "X2": return "X2(側鍵2)"
+        case "XButton2*2", "X2*2": return "X2(側鍵2) × 2"
         case "EdgeTop": return "螢幕頂部邊緣"
         case "EdgeBottom": return "螢幕底部邊緣"
         case "EdgeLeft": return "螢幕左側邊緣"
@@ -735,15 +740,50 @@ TrackGesture() {
     }
 }
 
+HasMouseDoubleTap(btnName, procName) {
+    global gFnGetGestureActionName
+    return (btnName == "XButton1" || btnName == "XButton2") && gFnGetGestureActionName(btnName . "*2", "", procName) != ""
+}
+
+ClearPendingMouseClick() {
+    global gPendingClickBtn, gPendingClickProc
+    SetTimer(FlushPendingMouseClick, 0)
+    gPendingClickBtn := ""
+    gPendingClickProc := ""
+}
+
+FlushPendingMouseClick() {
+    global gPendingClickBtn, gPendingClickProc, gFnDispatchGestureAction
+    prevCrit := Critical("On")
+    btn := ""
+    proc := ""
+    try {
+        SetTimer(FlushPendingMouseClick, 0)
+        btn := gPendingClickBtn
+        proc := gPendingClickProc
+        gPendingClickBtn := ""
+        gPendingClickProc := ""
+    } finally {
+        Critical(prevCrit)
+    }
+    if (btn == "")
+        return
+    if !gFnDispatchGestureAction(btn, "", proc)
+        SendEvent("{" btn "}")
+}
+
 OnTriggerUp(btnName) {
     global gState, gTrigger, gSteps, gStartProcess, gStartX, gStartY
     global gFnDispatchGestureAction, gChordWheelTriggered
+    global gDoubleTapMs, gPendingClickBtn, gPendingClickProc
 
     prevCrit := Critical("On")
     mode := ""
     trig := gTrigger
     proc := gStartProcess
     stepStr := ""
+    flushBtn := ""
+    flushProc := ""
     try {
         SetTimer(TrackGesture, 0)
 
@@ -751,17 +791,39 @@ OnTriggerUp(btnName) {
         if (gChordWheelTriggered) {
             gState := STATE_IDLE
             gChordWheelTriggered := false
+            if (gPendingClickBtn == trig)
+                ClearPendingMouseClick()
             ScheduleHideGestureOSD()
             return
         }
 
         if (gState == STATE_PENDING) {
-            ; Normal click passthrough
             gState := STATE_IDLE
-            HideGestureOSD()
-            mode := "pending"
+            if (gPendingClickBtn != "" && gPendingClickBtn == trig) {
+                ClearPendingMouseClick()
+                UpdateGestureOSD(trig . "*2", [], proc)
+                ScheduleHideGestureOSD()
+                mode := "double"
+            } else {
+                if (gPendingClickBtn != "") {
+                    flushBtn := gPendingClickBtn
+                    flushProc := gPendingClickProc
+                    ClearPendingMouseClick()
+                }
+                HideGestureOSD()
+                if HasMouseDoubleTap(trig, proc) {
+                    gPendingClickBtn := trig
+                    gPendingClickProc := proc
+                    SetTimer(FlushPendingMouseClick, -gDoubleTapMs)
+                    mode := "buffered"
+                } else {
+                    mode := "pending"
+                }
+            }
         } else if (gState == STATE_DRAWING) {
             gState := STATE_IDLE
+            if (gPendingClickBtn == trig)
+                ClearPendingMouseClick()
             for i, s in gSteps {
                 stepStr .= (i == 1 ? "" : ",") . s
             }
@@ -777,7 +839,13 @@ OnTriggerUp(btnName) {
         Critical(prevCrit)
     }
 
-    if (mode == "pending") {
+    if (flushBtn != "") {
+        if !gFnDispatchGestureAction(flushBtn, "", flushProc)
+            SendEvent("{" flushBtn "}")
+    }
+    if (mode == "double") {
+        gFnDispatchGestureAction(trig . "*2", "", proc)
+    } else if (mode == "pending") {
         if !gFnDispatchGestureAction(trig, "", proc)
             SendEvent("{" btnName "}")
     } else if (mode == "drawing") {

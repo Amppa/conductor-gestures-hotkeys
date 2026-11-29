@@ -194,7 +194,9 @@ pub fn trigger_to_ahk_name(t: &str) -> String {
         "MB" | "M" => "MButton",
         "LB" | "L" => "LButton",
         "X1" | "X1B" => "XButton1",
+        "X1*2" | "X1B*2" | "XButton1*2" => "XButton1*2",
         "X2" | "X2B" => "XButton2",
+        "X2*2" | "X2B*2" | "XButton2*2" => "XButton2*2",
         other => other,
     }
     .to_string()
@@ -207,8 +209,15 @@ fn is_mouse_combo(trigger: &str) -> bool {
             .all(|key| ["L", "M", "R", "X1", "X2"].contains(&key))
 }
 
+fn is_mouse_double_tap(trigger: &str) -> bool {
+    matches!(
+        trigger,
+        "X1*2" | "X2*2" | "X1B*2" | "X2B*2" | "XButton1*2" | "XButton2*2"
+    )
+}
+
 pub fn is_mouse_or_spatial_trigger(trig: &str) -> bool {
-    MOUSE_OR_SPATIAL_TRIGGERS.contains(&trig) || is_mouse_combo(trig)
+    MOUSE_OR_SPATIAL_TRIGGERS.contains(&trig) || is_mouse_combo(trig) || is_mouse_double_tap(trig)
 }
 
 pub fn ahk_quote(s: &str) -> String {
@@ -479,8 +488,13 @@ fn write_header(script: &mut String, config: &AppConfig, revision: u64) {
     {
         for binding in target.bindings.iter().filter(|binding| binding.enabled) {
             let trigger = crate::config::normalize_trigger(&binding.gesture.trigger);
-            if ["M", "R", "X1", "X2"].contains(&trigger.as_str()) || is_mouse_combo(&trigger) {
-                let name = trigger_to_ahk_name(&trigger);
+            let base = if is_mouse_double_tap(&trigger) {
+                trigger.strip_suffix("*2").unwrap_or(&trigger)
+            } else {
+                trigger.as_str()
+            };
+            if ["M", "R", "X1", "X2"].contains(&base) || is_mouse_combo(&trigger) {
+                let name = trigger_to_ahk_name(base);
                 if !triggers.contains(&name) {
                     triggers.push(name);
                 }
@@ -894,6 +908,25 @@ mod tests {
         assert!(super::is_mouse_or_spatial_trigger("EdgeRightBottomHalf"));
         assert!(!script.contains("*EdgeTopLeftHalf::"));
     }
+    #[test]
+    fn mouse_double_tap_uses_gesture_dispatcher_and_registers_base_button() {
+        let mut config = crate::config::default_app_config();
+        let binding = keyboard_binding("x1-double", "X1*2", "keys", "^c");
+        config
+            .targets
+            .iter_mut()
+            .find(|target| target.kind == "global")
+            .unwrap()
+            .bindings
+            .push(binding);
+        let script = super::generate_ahk_script(&config, 1);
+        assert!(super::is_mouse_or_spatial_trigger("X1*2"));
+        assert_eq!(super::trigger_to_ahk_name("X1*2"), "XButton1*2");
+        assert!(script.contains("SetMouseTriggers([\"RButton\", \"XButton1\"])"));
+        assert!(script.contains("GestureTriggerMatches(trigger, \"XButton1*2\")"));
+        assert!(!script.contains("X1 up::"));
+    }
+
     #[test]
     fn mouse_chords_are_canonical_gestures_not_keyboard_hotkeys() {
         let mut config = crate::config::default_app_config();

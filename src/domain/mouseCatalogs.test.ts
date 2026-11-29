@@ -16,9 +16,12 @@ describe("separate mouse catalogs", () => {
     expect(mouseTriggerKind({ trigger: "M", steps: ["D"] })).toBeNull();
     expect(mouseTriggerKind({ trigger: "M", steps: ["WU"] })).toBeNull();
     expect(mouseTriggerKind({ trigger: "M+R", steps: [] })).toBe("buttons");
-    for (const trigger of ["X1", "X2", "L+R", "R+X1"]) {
+    for (const trigger of ["X1", "X1*2", "X2", "X2*2", "L+R", "R+X1"]) {
       expect(getTriggerCategory({ id: trigger, trigger, steps: [] })).toBe("mouseButtons");
     }
+    expect(parseMouseInput("X1 × 2")).toEqual({ trigger: "X1*2", steps: [], error: null });
+    expect(parseMouseInput("X2*2")).toEqual({ trigger: "X2*2", steps: [], error: null });
+    expect(parseMouseInput("X1*2, 🡣").error).toBe("unsupportedMouseGesture");
     expect(getTriggerCategory({ id: "x1-down", trigger: "X1", steps: ["D"] })).toBe("gestures");
     expect(parseMouseInput("X1+R, 🡣").error).toBe("unsupportedMouseGesture");
     expect(parseMouseInput("R, 🡣, 滾輪↑").error).toBe("unsupportedMouseGesture");

@@ -24,9 +24,15 @@ export function normalizeTrigger(trigger: string): string {
     case "X1B":
     case "XButton1":
       return "X1";
+    case "X1B*2":
+    case "XButton1*2":
+      return "X1*2";
     case "X2B":
     case "XButton2":
       return "X2";
+    case "X2B*2":
+    case "XButton2*2":
+      return "X2*2";
     case "EdgeTopL":
     case "EdgeTopR":
       return "EdgeTop";
