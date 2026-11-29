@@ -139,7 +139,7 @@
     "tableKey": "按鍵",
     "keyLabel": "按鍵",
     "capturePlaceholder": "點擊後按下按鍵",
-    "captureHint": "按下單一按鍵或組合鍵；連按兩下 Ctrl／Shift／Alt 可設為連擊觸發。",
+    "captureHint": "按下單一按鍵或組合鍵；連按兩下 Ctrl／Shift／Alt／Esc／F1–F12 可設為連擊觸發。",
     "duplicate": "這個按鍵已經有鍵盤觸發範本。",
     "empty": "尚未建立鍵盤觸發範本",
     "editTip": "點擊以編輯鍵盤觸發範本",

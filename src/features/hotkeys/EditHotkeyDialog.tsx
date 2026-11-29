@@ -56,6 +56,7 @@ export const EditHotkeyDialog: React.FC<EditHotkeyDialogProps> = ({
   const { t } = useTranslation();
   const [trigger, setTrigger] = useState(hotkey.trigger);
   const lastTapAtRef = useRef(0);
+  const captureInputRef = useRef<HTMLInputElement>(null);
 
   const duplicate = existingHotkeys.some(
     (item) =>
@@ -90,7 +91,17 @@ export const EditHotkeyDialog: React.FC<EditHotkeyDialogProps> = ({
   };
 
   return (
-    <Dialog open onOpenChange={(_, data) => !data.open && onCancel()}>
+    <Dialog
+      open
+      onOpenChange={(_, data) => {
+        if (
+          !data.open &&
+          !(data.type === "escapeKeyDown" && document.activeElement === captureInputRef.current)
+        ) {
+          onCancel();
+        }
+      }}
+    >
       <DialogSurface className={styles.surface}>
         <DialogBody>
           <DialogTitle>
@@ -104,6 +115,7 @@ export const EditHotkeyDialog: React.FC<EditHotkeyDialogProps> = ({
               required
             >
               <Input
+                ref={captureInputRef}
                 className={styles.captureInput}
                 value={formatHotkeyTrigger(trigger)}
                 readOnly

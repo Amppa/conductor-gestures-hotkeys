@@ -83,9 +83,18 @@ export function keyboardEventToTrigger(
 }
 
 const MODIFIER_VALUES = new Set<string>(Object.values(MODIFIER_KEYS));
+const DOUBLE_TAP_FN_KEY_RE = /^F(?:[1-9]|1[0-2])$/;
 
 export function isModifierTrigger(trigger: string): boolean {
   return MODIFIER_VALUES.has(trigger);
+}
+
+export function isDoubleTapSupportedTrigger(trigger: string): boolean {
+  return (
+    MODIFIER_VALUES.has(trigger) ||
+    trigger === "Esc" ||
+    DOUBLE_TAP_FN_KEY_RE.test(trigger)
+  );
 }
 
 export function resolveCapturedHotkey(
@@ -95,7 +104,7 @@ export function resolveCapturedHotkey(
   windowMs = 500,
 ): string {
   if (
-    isModifierTrigger(captured) &&
+    isDoubleTapSupportedTrigger(captured) &&
     prevTrigger === captured &&
     elapsedMs >= 0 &&
     elapsedMs <= windowMs

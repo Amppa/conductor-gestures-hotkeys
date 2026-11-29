@@ -1111,6 +1111,18 @@ mod tests {
                 "ahk",
                 "MsgBox('Hello', 'Conductor', 'AlwaysOnTop')",
             ));
+            global.bindings.push(keyboard_binding(
+                "esc-2x",
+                "Esc*2",
+                "keys",
+                "!{F4}",
+            ));
+            global.bindings.push(keyboard_binding(
+                "f12-2x",
+                "F12*2",
+                "keys",
+                "^c",
+            ));
         }
 
         let timestamp = SystemTime::now()
