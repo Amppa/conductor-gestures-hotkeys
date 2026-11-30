@@ -586,6 +586,42 @@ fn write_dispatch_action(script: &mut String, action: &Action, indent: &str) {
     }
 }
 
+fn write_gesture_matches(
+    script: &mut String,
+    group_targets: &[&Target],
+    global_targets: &[&Target],
+    write_group_comment: impl Fn(&mut String, &Target),
+    global_comment: &str,
+    write_match_body: impl Fn(&mut String, &Action, &str),
+) {
+    let write_target_matches = |script: &mut String, target: &Target, indent: &str| {
+        for binding in ordered_gesture_bindings(target) {
+            let trigger = trigger_to_ahk_name(&binding.gesture.trigger);
+            let steps = binding.gesture.steps.join(",");
+            script.push_str(&format!(
+                "{indent}if (GestureTriggerMatches(trigger, \"{trigger}\") && stepStr = \"{steps}\")",
+            ));
+            write_match_body(script, &binding.action, indent);
+        }
+    };
+
+    for target in group_targets {
+        let executables = target_executables(target);
+        if executables.is_empty() || target.bindings.is_empty() {
+            continue;
+        }
+        write_group_comment(script, target);
+        script.push_str(&format!("    if ({}) {{\n", app_condition(&executables)));
+        write_target_matches(script, target, "        ");
+        script.push_str("    }\n\n");
+    }
+
+    for target in global_targets {
+        script.push_str(global_comment);
+        write_target_matches(script, target, "    ");
+    }
+}
+
 fn write_action_dispatcher(
     script: &mut String,
     group_targets: &[&Target],
@@ -595,44 +631,18 @@ fn write_action_dispatcher(
     script.push_str("GeneratedDispatchGestureAction(trigger, stepStr, procName) {\n");
     script.push_str("    pLower := StrLower(procName)\n\n");
 
-    // Priority 2: Groups
-    for target in group_targets {
-        let executables = target_executables(target);
-        if executables.is_empty() || target.bindings.is_empty() {
-            continue;
-        }
-
-        script.push_str(&format!("    ; Group: {}\n", target.name));
-        script.push_str(&format!("    if ({}) {{\n", app_condition(&executables)));
-        for binding in ordered_gesture_bindings(target) {
-            let trigger = trigger_to_ahk_name(&binding.gesture.trigger);
-            let steps = binding.gesture.steps.join(",");
-            script.push_str(&format!(
-                "        if (GestureTriggerMatches(trigger, \"{}\") && stepStr = \"{}\") {{\n",
-                trigger, steps
-            ));
-            write_dispatch_action(script, &binding.action, "            ");
-            script.push_str("            return true\n");
-            script.push_str("        }\n");
-        }
-        script.push_str("    }\n\n");
-    }
-
-    // Priority 1: Global
-    for target in global_targets {
-        script.push_str("    ; Priority 1: Global Fallback\n");
-        for binding in ordered_gesture_bindings(target) {
-            let trigger = trigger_to_ahk_name(&binding.gesture.trigger);
-            let steps = binding.gesture.steps.join(",");
-            script.push_str(&format!(
-                "    if (GestureTriggerMatches(trigger, \"{}\") && stepStr = \"{}\") {{\n",
-                trigger, steps
-            ));
-            write_dispatch_action(script, &binding.action, "        ");
-            script.push_str("        return true\n");
-            script.push_str("    }\n");
-        }
-    }
+    write_gesture_matches(
+        script,
+        group_targets,
+        global_targets,
+        |script, target| script.push_str(&format!("    ; Group: {}\n", target.name)),
+        "    ; Priority 1: Global Fallback\n",
+        |script, action, indent| {
+            script.push_str(" {\n");
+            write_dispatch_action(script, action, &format!("{indent}    "));
+            script.push_str(&format!("{indent}    return true\n{indent}}}\n"));
+        },
+    );
 
     script.push_str("    return false\n");
     script.push_str("}\n\n");
@@ -648,46 +658,17 @@ fn write_action_name_getter(
     script.push_str("GeneratedGetGestureActionName(trigger, stepStr, procName) {\n");
     script.push_str("    pLower := StrLower(procName)\n\n");
 
-    for target in group_targets {
-        let executables = target_executables(target);
-        if executables.is_empty() || target.bindings.is_empty() {
-            continue;
-        }
-
-        script.push_str(&format!("    if ({}) {{\n", app_condition(&executables)));
-        for binding in ordered_gesture_bindings(target) {
-            let trigger = trigger_to_ahk_name(&binding.gesture.trigger);
-            let steps = binding.gesture.steps.join(",");
-            let name = resolve_action_display_name(
-                &binding.action.id,
-                &binding.action.name,
-                &config.language,
-            );
-            script.push_str(&format!(
-                "        if (GestureTriggerMatches(trigger, \"{}\") && stepStr = \"{}\")\n",
-                trigger, steps
-            ));
-            script.push_str(&format!("            return \"{}\"\n", ahk_quote(&name)));
-        }
-        script.push_str("    }\n\n");
-    }
-
-    for target in global_targets {
-        for binding in ordered_gesture_bindings(target) {
-            let trigger = trigger_to_ahk_name(&binding.gesture.trigger);
-            let steps = binding.gesture.steps.join(",");
-            let name = resolve_action_display_name(
-                &binding.action.id,
-                &binding.action.name,
-                &config.language,
-            );
-            script.push_str(&format!(
-                "    if (GestureTriggerMatches(trigger, \"{}\") && stepStr = \"{}\")\n",
-                trigger, steps
-            ));
-            script.push_str(&format!("        return \"{}\"\n", ahk_quote(&name)));
-        }
-    }
+    write_gesture_matches(
+        script,
+        group_targets,
+        global_targets,
+        |_, _| {},
+        "",
+        |script, action, indent| {
+            let name = resolve_action_display_name(&action.id, &action.name, &config.language);
+            script.push_str(&format!("\n{indent}    return \"{}\"\n", ahk_quote(&name)));
+        },
+    );
 
     script.push_str("    return \"\"\n");
     script.push_str("}\n");
@@ -910,6 +891,27 @@ mod tests {
             .find("GestureTriggerMatches(trigger, \"EdgeTop\")")
             .unwrap();
         assert!(half_pos < whole_pos);
+        let (_, gesture_functions) = script
+            .split_once("GeneratedDispatchGestureAction(trigger, stepStr, procName) {\n")
+            .unwrap();
+        let (dispatch, osd) = gesture_functions
+            .split_once("GeneratedGetGestureActionName(trigger, stepStr, procName) {\n")
+            .unwrap();
+        let (osd, _) = osd.split_once("\n}\n").unwrap();
+        fn scope_and_trigger_conditions(function: &str) -> Vec<&str> {
+            function
+                .lines()
+                .filter(|line| {
+                    line.trim_start().starts_with("if (pLower = ")
+                        || line.trim_start().starts_with("if (GestureTriggerMatches(")
+                })
+                .map(|line| line.trim_end_matches(" {"))
+                .collect()
+        }
+        assert_eq!(
+            scope_and_trigger_conditions(dispatch),
+            scope_and_trigger_conditions(osd)
+        );
         assert!(super::is_mouse_or_spatial_trigger("EdgeRightBottomHalf"));
         assert!(!script.contains("*EdgeTopLeftHalf::"));
     }
