@@ -139,7 +139,7 @@ export const EditGestureDialog: React.FC<EditGestureDialogProps> = ({
   const styles = useStyles();
   const { t } = useTranslation();
 
-  const [activeTab, setActiveTab] = useState<GestureDialogTab>("standard");
+  const [activeTab, setActiveTab] = useState<GestureDialogTab>("record");
   const [error, setError] = useState<string | null>(null);
 
   const [trigger, setTrigger] = useState<GestureTrigger>(gesture.trigger);
@@ -168,13 +168,17 @@ export const EditGestureDialog: React.FC<EditGestureDialogProps> = ({
   // Click 3x3 arrow grid button to append stroke
   const handleAddArrow = (dirKey: string) => {
     if (!dirKey) return;
+    const baseTrigger = trigger || "R";
     const nextSteps = [...steps, dirKey];
+    setError(null);
+    setTrigger(baseTrigger);
     setSteps(nextSteps);
-    setCommandText(buildCommandString(trigger, nextSteps, t));
+    setCommandText(buildCommandString(baseTrigger, nextSteps, t));
   };
 
   // Recording mode finished
   const handleRecordFinished = (recTrigger: GestureTrigger, recSteps: string[]) => {
+    setError(null);
     setTrigger(recTrigger);
     setSteps(recSteps);
     setCommandText(buildCommandString(recTrigger, recSteps, t));
@@ -194,9 +198,13 @@ export const EditGestureDialog: React.FC<EditGestureDialogProps> = ({
   };
 
   const parsedCommand = parseGestureInput(commandText, trigger);
-  const canSaveButtonMode =
-    !parsedCommand.error && mouseTriggerKind(parsedCommand) === "buttons";
+  const parsedKind = mouseTriggerKind(parsedCommand);
+  const canSaveButtonMode = !parsedCommand.error && parsedKind === "buttons";
   const canSaveScreenMode = Boolean(commandText.trim()) && !parsedCommand.error;
+  const canSaveGestureMode =
+    Boolean(commandText.trim()) &&
+    !parsedCommand.error &&
+    (parsedKind === "direction" || parsedKind === "wheel");
 
   const commandSection = (
     <>
@@ -207,15 +215,15 @@ export const EditGestureDialog: React.FC<EditGestureDialogProps> = ({
           value={commandText}
           onChange={(_, data) => handleCommandTextChange(data.value)}
           placeholder={t(
-            buttonMode
-              ? "gestures.buttonRecorderEmpty"
-              : screenMode
-                ? "screenEditor.unselected"
+            screenMode
+              ? "screenEditor.unselected"
+              : buttonMode || activeTab === "record"
+                ? "gestures.buttonRecorderEmpty"
                 : "dialogs.gestureStrokePlaceholder",
           )}
         />
       </div>
-      {!buttonMode && error && <div role="alert">{t(`gestures.${error}`)}</div>}
+      {!buttonMode && activeTab !== "record" && error && <div role="alert">{t(`gestures.${error}`)}</div>}
     </>
   );
 
@@ -236,11 +244,11 @@ export const EditGestureDialog: React.FC<EditGestureDialogProps> = ({
               onTabSelect={(_, data) => setActiveTab(data.value as GestureDialogTab)}
               className={styles.tabList}
             >
-              <Tab value="standard">
-                {t("dialogs.tabStandard")}
-              </Tab>
               <Tab value="record">
                 {t("dialogs.tabRecord")}
+              </Tab>
+              <Tab value="standard">
+                {t("dialogs.tabStandard")}
               </Tab>
             </TabList>}
 
@@ -300,8 +308,10 @@ export const EditGestureDialog: React.FC<EditGestureDialogProps> = ({
             {/* Record Mode: Interactive Canvas */}
             {!screenMode && !buttonMode && activeTab === "record" && (
               <div className={styles.recordContent}>
+                <div style={{ whiteSpace: "pre-line" }}>{t("gestures.inputDescription")}</div>
                 <GestureRecorderCanvas
-                  initialTrigger={trigger}
+                  currentTrigger={trigger}
+                  currentSteps={steps}
                   onRecordFinished={handleRecordFinished}
                 />
               </div>
@@ -318,9 +328,9 @@ export const EditGestureDialog: React.FC<EditGestureDialogProps> = ({
               appearance="primary"
               onClick={handleSave}
               disabled={
-                activeTab === "record" ||
                 (buttonMode && !canSaveButtonMode) ||
-                (screenMode && !canSaveScreenMode)
+                (screenMode && !canSaveScreenMode) ||
+                (!buttonMode && !screenMode && !canSaveGestureMode)
               }
             >
               {t("dialogs.save")}

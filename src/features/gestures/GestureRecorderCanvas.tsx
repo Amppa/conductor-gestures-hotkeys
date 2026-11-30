@@ -1,30 +1,45 @@
-import React, { useRef, useEffect, useCallback } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { makeStyles, tokens, Caption1 } from "@fluentui/react-components";
+import { Caption1, makeStyles, mergeClasses, tokens } from "@fluentui/react-components";
 import { GestureTrigger } from "../../domain/types";
+import { formatGestureLabel } from "./gestureSymbols";
+import { domButtonToMouseKey } from "./mouseButtonRecorder";
 
 const useStyles = makeStyles({
   container: {
     display: "flex",
     flexDirection: "column",
-    gap: "10px",
+    gap: "8px",
     width: "100%",
   },
   canvasWrapper: {
     position: "relative",
     width: "100%",
-    height: "220px",
+    height: "200px",
     backgroundColor: tokens.colorNeutralBackground2,
     borderRadius: tokens.borderRadiusMedium,
-    borderTop: `1px solid ${tokens.colorNeutralStroke2}`,
-    borderBottom: `1px solid ${tokens.colorNeutralStroke2}`,
-    borderLeft: `1px solid ${tokens.colorNeutralStroke2}`,
-    borderRight: `1px solid ${tokens.colorNeutralStroke2}`,
+    borderTop: `2px dashed ${tokens.colorNeutralStroke1}`,
+    borderBottom: `2px dashed ${tokens.colorNeutralStroke1}`,
+    borderLeft: `2px dashed ${tokens.colorNeutralStroke1}`,
+    borderRight: `2px dashed ${tokens.colorNeutralStroke1}`,
     overflow: "hidden",
-    cursor: "not-allowed",
+    cursor: "crosshair",
     touchAction: "none",
-    pointerEvents: "none",
-    opacity: 0.7,
+    userSelect: "none",
+    transition: "border-color 0.15s ease, background-color 0.15s ease",
+  },
+  canvasArmed: {
+    backgroundColor: tokens.colorBrandBackground2,
+    borderTopColor: tokens.colorBrandStroke1,
+    borderBottomColor: tokens.colorBrandStroke1,
+    borderLeftColor: tokens.colorBrandStroke1,
+    borderRightColor: tokens.colorBrandStroke1,
+  },
+  canvasDrawing: {
+    borderTopStyle: "solid",
+    borderBottomStyle: "solid",
+    borderLeftStyle: "solid",
+    borderRightStyle: "solid",
   },
   canvas: {
     width: "100%",
@@ -32,36 +47,51 @@ const useStyles = makeStyles({
     display: "block",
     touchAction: "none",
   },
-  watermark: {
+  overlay: {
     position: "absolute",
-    top: "50%",
-    left: "50%",
-    transform: "translate(-50%, -50%)",
+    inset: 0,
+    display: "flex",
+    flexDirection: "column",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: "6px",
+    padding: "12px",
     pointerEvents: "none",
     textAlign: "center",
-    color: tokens.colorNeutralForeground4,
-    userSelect: "none",
   },
-  statusBar: {
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "space-between",
-    padding: "8px 12px",
-    backgroundColor: tokens.colorNeutralBackground1,
-    borderRadius: tokens.borderRadiusMedium,
-    borderTop: `1px solid ${tokens.colorNeutralStroke3}`,
-    borderBottom: `1px solid ${tokens.colorNeutralStroke3}`,
-    borderLeft: `1px solid ${tokens.colorNeutralStroke3}`,
-    borderRight: `1px solid ${tokens.colorNeutralStroke3}`,
+  zoneTitle: {
+    color: tokens.colorNeutralForeground3,
+  },
+  badge: {
+    fontSize: tokens.fontSizeBase500,
+    fontWeight: tokens.fontWeightSemibold,
+    color: tokens.colorBrandForeground1,
+    minHeight: "28px",
+  },
+  badgeEmpty: {
+    color: tokens.colorNeutralForeground4,
+    fontWeight: tokens.fontWeightRegular,
+    fontSize: tokens.fontSizeBase300,
+  },
+  badgeInvalid: {
+    color: tokens.colorPaletteRedForeground1,
+  },
+  warning: {
+    color: tokens.colorPaletteRedForeground1,
   },
 });
 
 interface GestureRecorderCanvasProps {
-  initialTrigger?: GestureTrigger;
+  currentTrigger: GestureTrigger;
+  currentSteps: string[];
   onRecordFinished: (trigger: GestureTrigger, steps: string[]) => void;
 }
 
-// Direction calculation identical to core engine
+const VALID_GESTURE_TRIGGERS = new Set<string>(["R", "X1", "X2"]);
+const THRESHOLD = 10;
+const STEP_THRESHOLD = 16;
+
+// Direction calculation identical to GestureEngine.ahk
 function getDirection(dx: number, dy: number): string {
   const rad = Math.atan2(dy, dx);
   const deg = ((rad * 180) / Math.PI + 360) % 360;
@@ -77,7 +107,8 @@ function getDirection(dx: number, dy: number): string {
 }
 
 export const GestureRecorderCanvas: React.FC<GestureRecorderCanvasProps> = ({
-  initialTrigger = "R",
+  currentTrigger,
+  currentSteps,
   onRecordFinished,
 }) => {
   const styles = useStyles();
@@ -85,7 +116,15 @@ export const GestureRecorderCanvas: React.FC<GestureRecorderCanvasProps> = ({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const listenersRef = useRef<AbortController | null>(null);
 
-  // Synchronous tracking state to prevent React state batching latency
+  const [isArmed, setIsArmed] = useState(false);
+  const [isRecordingUi, setIsRecordingUi] = useState(false);
+  const [liveLabel, setLiveLabel] = useState("");
+  const [invalidCapture, setInvalidCapture] = useState<{
+    rawTrigger: string;
+    hintKey: string;
+  } | null>(null);
+
+  // Synchronous tracking state to avoid React batching latency during pointer movement
   const trackingRef = useRef<{
     isRecording: boolean;
     trigger: GestureTrigger;
@@ -93,48 +132,83 @@ export const GestureRecorderCanvas: React.FC<GestureRecorderCanvasProps> = ({
     startY: number;
     lastX: number;
     lastY: number;
+    trailPrevX: number;
+    trailPrevY: number;
     steps: string[];
     isDrawing: boolean;
+    wheelRecorded: boolean;
   }>({
     isRecording: false,
-    trigger: initialTrigger,
+    trigger: currentTrigger,
     startX: 0,
     startY: 0,
     lastX: 0,
     lastY: 0,
+    trailPrevX: 0,
+    trailPrevY: 0,
     steps: [],
     isDrawing: false,
+    wheelRecorded: false,
   });
 
-  const THRESHOLD = 10;
-  const STEP_THRESHOLD = 14;
-
-  // Resize canvas according to client dimensions
-  useEffect(() => {
+  const syncCanvasSize = useCallback(() => {
     const canvas = canvasRef.current;
-    if (!canvas) return;
-    canvas.width = canvas.parentElement?.clientWidth || 460;
-    canvas.height = canvas.parentElement?.clientHeight || 220;
+    if (!canvas) return null;
+    const rect = canvas.getBoundingClientRect();
+    const dpr = window.devicePixelRatio || 1;
+    const targetW = Math.max(1, Math.round(rect.width * dpr));
+    const targetH = Math.max(1, Math.round(rect.height * dpr));
+    if (canvas.width !== targetW || canvas.height !== targetH) {
+      canvas.width = targetW;
+      canvas.height = targetH;
+    }
+    const ctx = canvas.getContext("2d");
+    if (ctx) ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return { ctx, rect };
   }, []);
 
-  // Multi-tier finish handler: guaranteed to execute whether released via pointerup, mouseup, or contextmenu
+  const clearCanvas = useCallback(() => {
+    const res = syncCanvasSize();
+    if (res?.ctx) {
+      res.ctx.clearRect(0, 0, res.rect.width, res.rect.height);
+    }
+  }, [syncCanvasSize]);
+
+  useEffect(() => {
+    syncCanvasSize();
+  }, [syncCanvasSize]);
+
   const finishRecording = useCallback((e?: Event | React.SyntheticEvent) => {
     if (!trackingRef.current.isRecording) return;
     if (e) {
       try {
         e.preventDefault();
         e.stopPropagation();
-      } catch {}
+      } catch {
+        // Ignore non-cancelable native events
+      }
     }
     trackingRef.current.isRecording = false;
+    setIsRecordingUi(false);
+    setLiveLabel("");
 
-    // Clean up window listeners
     listenersRef.current?.abort();
     listenersRef.current = null;
 
-    const { trigger: finalTrigger, steps: finalSteps } = trackingRef.current;
-    onRecordFinished(finalTrigger, [...finalSteps]);
-  }, [onRecordFinished]);
+    const { trigger: finalTrigger, steps: finalSteps, wheelRecorded } = trackingRef.current;
+    clearCanvas();
+    if (wheelRecorded) return;
+
+    if (finalSteps.length > 0) {
+      setInvalidCapture(null);
+      onRecordFinished(finalTrigger, [...finalSteps]);
+    } else {
+      setInvalidCapture({
+        rawTrigger: finalTrigger,
+        hintKey: "gestures.recorderNeedMovement",
+      });
+    }
+  }, [clearCanvas, onRecordFinished]);
 
   const handleGlobalRelease = useCallback((e: MouseEvent | PointerEvent) => {
     finishRecording(e);
@@ -151,148 +225,203 @@ export const GestureRecorderCanvas: React.FC<GestureRecorderCanvasProps> = ({
       listenersRef.current?.abort();
       listenersRef.current = null;
     };
-  }, [handleGlobalRelease, handleGlobalContextMenu]);
+  }, []);
 
-  const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+  const blockNative = (e: React.SyntheticEvent) => {
     e.preventDefault();
     e.stopPropagation();
-    const canvas = canvasRef.current;
-    if (!canvas) return;
+  };
+
+  const handleMouseDown = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    blockNative(e);
+    const key = domButtonToMouseKey(e.button);
+    if (!key) return;
+
+    if (!VALID_GESTURE_TRIGGERS.has(key)) {
+      setInvalidCapture({
+        rawTrigger: key,
+        hintKey: "gestures.recorderUnsupportedButton",
+      });
+      return;
+    }
+
+    const res = syncCanvasSize();
+    if (!res?.ctx) return;
 
     // Listen on window capture phase so right-click release or contextmenu is never swallowed
     listenersRef.current?.abort();
     const controller = new AbortController();
     listenersRef.current = controller;
     const options = { capture: true, signal: controller.signal };
-    window.addEventListener("pointerup", handleGlobalRelease, options);
     window.addEventListener("mouseup", handleGlobalRelease, options);
     window.addEventListener("contextmenu", handleGlobalContextMenu, options);
     window.addEventListener("pointercancel", handleGlobalRelease, options);
 
-    // Only set pointer capture for left click (Chromium can swallow pointerup on right-click capture)
-    if (e.button === 0) {
-      try {
-        e.currentTarget.setPointerCapture(e.pointerId);
-      } catch {}
-    }
+    const x = e.clientX - res.rect.left;
+    const y = e.clientY - res.rect.top;
 
-    const rect = canvas.getBoundingClientRect();
-    const x = e.clientX - rect.left;
-    const y = e.clientY - rect.top;
-
-    // Map mouse button to gesture trigger key
-    let trig: GestureTrigger = "R";
-    if (e.button === 0) trig = "L";
-    else if (e.button === 1) trig = "M";
-    else if (e.button === 2) trig = "R";
-    else if (e.button === 3) trig = "X1";
-    else if (e.button === 4) trig = "X2";
-
-    // Set synchronous tracking state first
     trackingRef.current = {
       isRecording: true,
-      trigger: trig,
+      trigger: key,
       startX: x,
       startY: y,
       lastX: x,
       lastY: y,
+      trailPrevX: x,
+      trailPrevY: y,
       steps: [],
       isDrawing: false,
+      wheelRecorded: false,
     };
 
+    setInvalidCapture(null);
+    setIsRecordingUi(true);
+    setLiveLabel(key);
 
-    const ctx = canvas.getContext("2d");
-    if (ctx) {
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-      ctx.beginPath();
-      ctx.arc(x, y, 4, 0, Math.PI * 2);
-      ctx.fillStyle = "#0078d4";
-      ctx.fill();
-    }
+    res.ctx.clearRect(0, 0, res.rect.width, res.rect.height);
+    res.ctx.beginPath();
+    res.ctx.arc(x, y, 4, 0, Math.PI * 2);
+    res.ctx.fillStyle = "#0078d4";
+    res.ctx.fill();
   };
 
-  const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (!trackingRef.current.isRecording) return;
+  const handleMouseMove = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    if (!trackingRef.current.isRecording || trackingRef.current.wheelRecorded) return;
     e.preventDefault();
+
     const canvas = canvasRef.current;
     if (!canvas) return;
-
     const rect = canvas.getBoundingClientRect();
     const curX = e.clientX - rect.left;
     const curY = e.clientY - rect.top;
 
     const ctx = canvas.getContext("2d");
-    if (!ctx) return;
+    const trk = trackingRef.current;
 
-    const t = trackingRef.current;
-
-    // Draw continuous trail segment
-    ctx.beginPath();
-    ctx.moveTo(t.lastX, t.lastY);
-    ctx.lineTo(curX, curY);
-    ctx.strokeStyle = "#0078d4";
-    ctx.lineWidth = 4;
-    ctx.lineCap = "round";
-    ctx.lineJoin = "round";
-    ctx.stroke();
-
-    const dxTotal = curX - t.startX;
-    const dyTotal = curY - t.startY;
+    const dxTotal = curX - trk.startX;
+    const dyTotal = curY - trk.startY;
     const totalDist = Math.sqrt(dxTotal * dxTotal + dyTotal * dyTotal);
 
-    if (!t.isDrawing) {
+    if (!trk.isDrawing) {
       if (totalDist >= THRESHOLD) {
-        t.isDrawing = true;
+        trk.isDrawing = true;
         const dir = getDirection(dxTotal, dyTotal);
-        t.steps.push(dir);
-        t.lastX = curX;
-        t.lastY = curY;
-      }
-    } else {
-      const dxStep = curX - t.lastX;
-      const dyStep = curY - t.lastY;
-      const stepDist = Math.sqrt(dxStep * dxStep + dyStep * dyStep);
-
-      if (stepDist >= STEP_THRESHOLD) {
-        const dir = getDirection(dxStep, dyStep);
-        if (t.steps.length === 0 || t.steps[t.steps.length - 1] !== dir) {
-          t.steps.push(dir);
+        trk.steps.push(dir);
+        if (ctx) {
+          ctx.beginPath();
+          ctx.moveTo(trk.startX, trk.startY);
+          ctx.lineTo(curX, curY);
+          ctx.strokeStyle = "#0078d4";
+          ctx.lineWidth = 4;
+          ctx.lineCap = "round";
+          ctx.lineJoin = "round";
+          ctx.stroke();
         }
-        t.lastX = curX;
-        t.lastY = curY;
+        trk.lastX = curX;
+        trk.lastY = curY;
+        trk.trailPrevX = curX;
+        trk.trailPrevY = curY;
+        setLiveLabel(formatGestureLabel(trk.trigger, trk.steps, t));
       }
+      return;
+    }
+
+    if (ctx && (curX !== trk.trailPrevX || curY !== trk.trailPrevY)) {
+      ctx.beginPath();
+      ctx.moveTo(trk.trailPrevX, trk.trailPrevY);
+      ctx.lineTo(curX, curY);
+      ctx.strokeStyle = "#0078d4";
+      ctx.lineWidth = 4;
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      ctx.stroke();
+      trk.trailPrevX = curX;
+      trk.trailPrevY = curY;
+    }
+
+    const dxStep = curX - trk.lastX;
+    const dyStep = curY - trk.lastY;
+    const stepDist = Math.sqrt(dxStep * dxStep + dyStep * dyStep);
+
+    if (stepDist >= STEP_THRESHOLD) {
+      const dir = getDirection(dxStep, dyStep);
+      if (trk.steps.length === 0 || trk.steps[trk.steps.length - 1] !== dir) {
+        trk.steps.push(dir);
+        setLiveLabel(formatGestureLabel(trk.trigger, trk.steps, t));
+      }
+      trk.lastX = curX;
+      trk.lastY = curY;
     }
   };
 
-  const handlePointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    finishRecording(e);
+  const handleWheel = (e: React.WheelEvent<HTMLCanvasElement>) => {
+    blockNative(e);
+    const trk = trackingRef.current;
+    if (!trk.isRecording || trk.isDrawing) return;
+    const wheelStep = e.deltaY < 0 ? "WU" : e.deltaY > 0 ? "WD" : null;
+    if (!wheelStep) return;
+
+    trk.steps = [wheelStep];
+    trk.wheelRecorded = true;
+    clearCanvas();
+    setInvalidCapture(null);
+    setLiveLabel(formatGestureLabel(trk.trigger, trk.steps, t));
+    onRecordFinished(trk.trigger, [wheelStep]);
   };
+
+  const currentLabel =
+    currentTrigger && currentSteps.length > 0
+      ? formatGestureLabel(currentTrigger, currentSteps, t)
+      : "";
+  const isInvalid = !isRecordingUi && Boolean(invalidCapture);
+  const isEmpty = !isRecordingUi && !invalidCapture && !currentLabel;
+  const displayLabel = isRecordingUi
+    ? liveLabel
+    : invalidCapture
+      ? invalidCapture.rawTrigger
+      : currentLabel || t("gestures.buttonRecorderEmpty");
 
   return (
     <div className={styles.container}>
-      <div className={styles.canvasWrapper}>
+      <div
+        className={mergeClasses(
+          styles.canvasWrapper,
+          isArmed && styles.canvasArmed,
+          isRecordingUi && styles.canvasDrawing,
+        )}
+        onMouseEnter={() => setIsArmed(true)}
+        onMouseLeave={() => setIsArmed(false)}
+      >
         <canvas
           ref={canvasRef}
           className={styles.canvas}
           onContextMenu={(e) => {
-            e.preventDefault();
-            e.stopPropagation();
+            blockNative(e);
             finishRecording(e);
           }}
-          onPointerDown={handlePointerDown}
-          onPointerMove={handlePointerMove}
-          onPointerUp={handlePointerUp}
-          onPointerCancel={handlePointerUp}
+          onAuxClick={blockNative}
+          onMouseDown={handleMouseDown}
+          onMouseMove={handleMouseMove}
+          onMouseUp={(e) => finishRecording(e)}
+          onWheel={handleWheel}
         />
-        <div className={styles.watermark}>
-          <span style={{ fontSize: tokens.fontSizeBase400, color: tokens.colorNeutralForeground3 }}>
-            {t("common.inDevelopment")}
-          </span>
+        <div className={styles.overlay}>
+          <Caption1 className={styles.zoneTitle}>{t("gestures.gestureRecorderZone")}</Caption1>
+          <div
+            className={mergeClasses(
+              styles.badge,
+              isEmpty && styles.badgeEmpty,
+              isInvalid && styles.badgeInvalid,
+            )}
+          >
+            {displayLabel}
+          </div>
+          {isInvalid && invalidCapture && (
+            <Caption1 role="status" className={styles.warning}>
+              {t(invalidCapture.hintKey)}
+            </Caption1>
+          )}
         </div>
-      </div>
-
-      <div className={styles.statusBar} style={{ opacity: 0.6, justifyContent: "center" }}>
-        <Caption1 style={{ color: tokens.colorNeutralForeground4 }}>{t("common.inDevelopment")}</Caption1>
       </div>
     </div>
   );
