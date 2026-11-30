@@ -122,7 +122,7 @@
     "CornerTR": "Corner TR"
   },
   "gestures": {
-    "buttonDescription": "Supports side button click or double-click (e.g. X1, X2).\nSupports button chords (e.g. L+R, L+X1, R+X1).\nSolo click or double-click on L, M, or R is not supported.",
+    "buttonDescription": "Supports side button click (X1, X2) and R/X1/X2 double-click.\nSupports button chords (e.g. L+R, L+X1, R+X1).\nSolo clicks on L/M/R and double-clicks on L/M are not supported.",
     "buttonRecorderZone": "Mouse Button Detection Area",
     "buttonRecorderEmpty": "Not triggered yet",
     "buttonRecorderHolding": "Holding: {{combo}}",

@@ -298,6 +298,27 @@ gDoubleTapMs := prevDoubleMs
 gFnGetGestureActionName := prevActionGetter
 gTestResults.Push({ name: "Buffered X1 Single-Tap Flushes After Double-Tap Window", pass: pendingBeforeTimeout && flushedSingle, actual: "cnt=" gDispatchCount ",trig=" gLastDispatched.trigger })
 
+; Buffered RButton double-tap dispatches RButton*2 cleanly without sending a single click.
+gDoubleTapMs := 60
+gFnGetGestureActionName := (trigger, steps, proc) => (trigger == "RButton*2" && steps == "") ? "Copy" : ""
+gDispatchCount := 0
+gLastDispatched := { trigger: "", steps: "", proc: "" }
+gState := STATE_PENDING
+gTrigger := "RButton"
+gSteps := []
+gStartProcess := "chrome.exe"
+OnTriggerUp("RButton")
+rBufferedFirst := (gDispatchCount == 0 && gPendingClickBtn == "RButton")
+gState := STATE_PENDING
+gTrigger := "RButton"
+gSteps := []
+gStartProcess := "chrome.exe"
+OnTriggerUp("RButton")
+rDoubleFired := (gDispatchCount == 1 && gLastDispatched.trigger == "RButton*2" && gPendingClickBtn == "")
+gDoubleTapMs := prevDoubleMs
+gFnGetGestureActionName := prevActionGetter
+gTestResults.Push({ name: "Buffered RButton Double-Tap Dispatches RButton*2", pass: rBufferedFirst && rDoubleFired, actual: "cnt=" gDispatchCount ",trig=" gLastDispatched.trigger })
+
 ; Compile Summary Report to JSON
 allPassed := true
 jsonItems := ""

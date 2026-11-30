@@ -49,6 +49,8 @@ export function formatTriggerSymbol(trigger: string): string {
   switch (normalized) {
     case "R":
       return "R";
+    case "R*2":
+      return "R, R";
     case "M":
       return "M";
     case "L":

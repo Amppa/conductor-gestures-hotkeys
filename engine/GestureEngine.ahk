@@ -331,6 +331,7 @@ FormatStepArrow(step) {
 FormatTriggerName(trig) {
     switch trig {
         case "RButton", "R": return "R(右鍵)"
+        case "RButton*2", "R*2": return "R, R (右鍵)"
         case "MButton", "M": return "M(中鍵)"
         case "LButton", "L": return "L(左鍵)"
         case "XButton1", "X1": return "X1(側鍵1)"
@@ -742,7 +743,7 @@ TrackGesture() {
 
 HasMouseDoubleTap(btnName, procName) {
     global gFnGetGestureActionName
-    return (btnName == "XButton1" || btnName == "XButton2") && gFnGetGestureActionName(btnName . "*2", "", procName) != ""
+    return (btnName == "RButton" || btnName == "XButton1" || btnName == "XButton2") && gFnGetGestureActionName(btnName . "*2", "", procName) != ""
 }
 
 ClearPendingMouseClick() {

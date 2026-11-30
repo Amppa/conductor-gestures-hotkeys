@@ -41,6 +41,11 @@ describe("mouseButtonRecorder", () => {
       rawTrigger: "X2",
       hintKey: null,
     });
+    expect(resolveMouseButtonCapture(["R"], "R", 220)).toEqual({
+      trigger: "R*2",
+      rawTrigger: "R",
+      hintKey: null,
+    });
   });
 
   it("returns non-destructive hints with rawTrigger for unsupported solo L, M, or R clicks", () => {

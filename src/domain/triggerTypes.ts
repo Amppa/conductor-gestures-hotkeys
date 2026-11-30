@@ -2,7 +2,7 @@ import { Gesture, GestureTrigger } from "./types";
 import { SCREEN_ZONES } from "./triggers/screen";
 
 export const MOUSE_BUTTONS = ["L", "M", "R", "X1", "X2"] as const;
-export const MOUSE_DOUBLE_TAP_TRIGGERS = ["X1*2", "X2*2"] as const;
+export const MOUSE_DOUBLE_TAP_TRIGGERS = ["R*2", "X1*2", "X2*2"] as const;
 export const TRIGGER_CATEGORIES = ["gestures", "mouseButtons", "screen", "hotkeys"] as const;
 export type TriggerCategory = typeof TRIGGER_CATEGORIES[number];
 

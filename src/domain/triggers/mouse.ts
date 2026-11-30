@@ -5,8 +5,8 @@ import { parseSteps, StrokeInput } from "./stroke";
 export function parseMouseInput(raw: string, fallback = "R"): StrokeInput {
   const text = raw.trim();
   const doubleTap =
-    /^(X[12])\s*,\s*\1(?=$|[\s,])/i.exec(text) ??
-    /^(X[12])\s*(?:\*|×|x)\s*2(?=$|[\s,])/i.exec(text);
+    /^(R|X[12])\s*,\s*\1(?=$|[\s,])/i.exec(text) ??
+    /^(R|X[12])\s*(?:\*|×|x)\s*2(?=$|[\s,])/i.exec(text);
   const source = doubleTap ? `${doubleTap[1].toUpperCase()}*2` : /^(?:X[12]|[LMR])(?:\+(?:X[12]|[LMR]))*/.exec(text)?.[0];
   const trigger = normalizeTrigger(source ?? fallback);
   const consumedLen = doubleTap ? doubleTap[0].length : (source?.length ?? 0);

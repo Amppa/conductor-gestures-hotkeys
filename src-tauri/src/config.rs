@@ -294,6 +294,7 @@ fn default_gesture_templates() -> Vec<GestureTemplate> {
         gesture_template("r-right-up", "Right-Up", "R", &["R", "U"]),
         gesture_template("r-left-down", "Left-Down", "R", &["L", "D"]),
         gesture_template("r-left-up", "Left-Up", "R", &["L", "U"]),
+        gesture_template("r-double-click", "R Double Click", "R*2", &[]),
         gesture_template("x1-click", "X1 Click", "X1", &[]),
         gesture_template("x1-double-click", "X1 Double Click", "X1*2", &[]),
         gesture_template("x2-click", "X2 Click", "X2", &[]),
@@ -616,6 +617,7 @@ pub(crate) fn normalize_trigger(trigger: &str) -> String {
     }
     match trigger {
         "RB" | "RButton" => "R".into(),
+        "RB*2" | "RButton*2" => "R*2".into(),
         "MB" | "MButton" => "M".into(),
         "LB" | "LButton" => "L".into(),
         "X1B" | "XButton1" => "X1".into(),
@@ -628,7 +630,7 @@ pub(crate) fn normalize_trigger(trigger: &str) -> String {
 }
 
 pub(crate) fn supported_mouse_trigger(trigger: &str, steps: &[String]) -> bool {
-    if ["X1*2", "X2*2"].contains(&trigger) {
+    if ["R*2", "X1*2", "X2*2"].contains(&trigger) {
         return steps.is_empty();
     }
     let keys = trigger.split('+').collect::<Vec<_>>();
@@ -704,6 +706,8 @@ mod tests {
             .flat_map(|target| &target.bindings)
             .any(|binding| binding.id == "obsolete"));
         assert!(supported_mouse_trigger("R+X1", &[]));
+        assert!(supported_mouse_trigger("R*2", &[]));
+        assert!(!supported_mouse_trigger("R*2", &["D".into()]));
         assert!(supported_mouse_trigger("X1*2", &[]));
         assert!(supported_mouse_trigger("X2*2", &[]));
         assert!(!supported_mouse_trigger("X1*2", &["D".into()]));
@@ -764,6 +768,7 @@ mod tests {
                 "r-right-up",
                 "r-left-down",
                 "r-left-up",
+                "r-double-click",
                 "x1-click",
                 "x1-double-click",
                 "x2-click",

@@ -16,9 +16,11 @@ describe("separate mouse catalogs", () => {
     expect(mouseTriggerKind({ trigger: "M", steps: ["D"] })).toBeNull();
     expect(mouseTriggerKind({ trigger: "M", steps: ["WU"] })).toBeNull();
     expect(mouseTriggerKind({ trigger: "M+R", steps: [] })).toBe("buttons");
-    for (const trigger of ["X1", "X1*2", "X2", "X2*2", "L+R", "R+X1"]) {
+    for (const trigger of ["R*2", "X1", "X1*2", "X2", "X2*2", "L+R", "R+X1"]) {
       expect(getTriggerCategory({ id: trigger, trigger, steps: [] })).toBe("mouseButtons");
     }
+    expect(parseMouseInput("R, R")).toEqual({ trigger: "R*2", steps: [], error: null });
+    expect(parseMouseInput("R*2")).toEqual({ trigger: "R*2", steps: [], error: null });
     expect(parseMouseInput("X1, X1")).toEqual({ trigger: "X1*2", steps: [], error: null });
     expect(parseMouseInput("X2, X2")).toEqual({ trigger: "X2*2", steps: [], error: null });
     expect(parseMouseInput("X1 × 2")).toEqual({ trigger: "X1*2", steps: [], error: null });

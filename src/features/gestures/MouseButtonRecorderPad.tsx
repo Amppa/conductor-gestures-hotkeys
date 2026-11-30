@@ -90,7 +90,7 @@ export const MouseButtonRecorderPad: React.FC<MouseButtonRecorderPadProps> = ({
 
   const heldRef = useRef<Set<string>>(new Set());
   const chordRef = useRef<Set<string>>(new Set());
-  const lastTapAtRef = useRef(0);
+  const lastTapRef = useRef<{ key: string; at: number }>({ key: "", at: 0 });
 
   const resetActivePress = () => {
     heldRef.current.clear();
@@ -122,16 +122,19 @@ export const MouseButtonRecorderPad: React.FC<MouseButtonRecorderPadProps> = ({
     const now = Date.now();
     const result = resolveMouseButtonCapture(
       chordRef.current,
-      currentTrigger,
-      now - lastTapAtRef.current,
+      lastTapRef.current.key,
+      now - lastTapRef.current.at,
     );
     resetActivePress();
 
     if (result.trigger) {
-      lastTapAtRef.current = result.trigger.endsWith("*2") ? 0 : now;
+      lastTapRef.current = result.trigger.endsWith("*2")
+        ? { key: "", at: 0 }
+        : { key: result.rawTrigger, at: now };
       setInvalidCapture(null);
       onCapture(result.trigger);
     } else if (result.hintKey) {
+      lastTapRef.current = { key: result.rawTrigger, at: now };
       setInvalidCapture({
         rawTrigger: result.rawTrigger,
         hintKey: result.hintKey,

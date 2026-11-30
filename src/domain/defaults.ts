@@ -397,6 +397,7 @@ export const DEFAULT_CONFIG: AppConfig = {
     { id: "r-right-up", trigger: "R", steps: ["R", "U"] },
     { id: "r-left-down", trigger: "R", steps: ["L", "D"] },
     { id: "r-left-up", trigger: "R", steps: ["L", "U"] },
+    { id: "r-double-click", trigger: "R*2", steps: [] },
     { id: "x1-click", trigger: "X1", steps: [] },
     { id: "x1-double-click", trigger: "X1*2", steps: [] },
     { id: "x2-click", trigger: "X2", steps: [] },

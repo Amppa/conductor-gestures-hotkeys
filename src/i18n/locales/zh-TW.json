@@ -122,7 +122,7 @@
     "CornerTR": "右上角"
   },
   "gestures": {
-    "buttonDescription": "支援滑鼠側鍵單按或點兩下（如 X1、X2）。\n支援多鍵組合（如 L+R、L+X1、R+X1）。\n不支援左鍵 L、中鍵 M、右鍵 R 單按或點兩下。",
+    "buttonDescription": "支援滑鼠側鍵單按（X1、X2），以及右鍵、側鍵點兩下（R、X1、X2）。\n支援多鍵組合（如 L+R、L+X1、R+X1）。\n不支援左鍵 L、中鍵 M、右鍵 R 單按，及 L、M 點兩下。",
     "buttonRecorderZone": "滑鼠按鍵偵測區",
     "buttonRecorderEmpty": "尚未觸發",
     "buttonRecorderHolding": "按住中：{{combo}}",

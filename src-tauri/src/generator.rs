@@ -195,6 +195,7 @@ pub fn trigger_to_ahk_name(t: &str) -> String {
     }
     match t {
         "RB" | "R" => "RButton",
+        "R*2" | "RB*2" | "RButton*2" => "RButton*2",
         "MB" | "M" => "MButton",
         "LB" | "L" => "LButton",
         "X1" | "X1B" => "XButton1",
@@ -216,7 +217,7 @@ fn is_mouse_combo(trigger: &str) -> bool {
 fn is_mouse_double_tap(trigger: &str) -> bool {
     matches!(
         trigger,
-        "X1*2" | "X2*2" | "X1B*2" | "X2B*2" | "XButton1*2" | "XButton2*2"
+        "R*2" | "RB*2" | "RButton*2" | "X1*2" | "X2*2" | "X1B*2" | "X2B*2" | "XButton1*2" | "XButton2*2"
     )
 }
 

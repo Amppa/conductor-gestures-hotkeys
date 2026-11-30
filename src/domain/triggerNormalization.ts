@@ -15,6 +15,9 @@ export function normalizeTrigger(trigger: string): string {
     case "RB":
     case "RButton":
       return "R";
+    case "RB*2":
+    case "RButton*2":
+      return "R*2";
     case "MB":
     case "MButton":
       return "M";
