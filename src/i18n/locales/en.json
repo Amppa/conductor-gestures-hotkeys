@@ -2,7 +2,14 @@
   "app": {
     "title": "Conductor",
     "subtitle": "Gesture & Hotkey Manager",
-    "applyFailed": "Apply failed: {{err}}"
+    "applyFailed": "Apply failed: {{err}}",
+    "loadingSettings": "Loading settings…",
+    "settingsLoadFailed": "Could not load settings",
+    "invalidSettings": "The configuration file is invalid. Fix the file and reload it, or restore a backup.",
+    "unreadableSettings": "The configuration file could not be read. Check the file and reload it, or restore a backup.",
+    "reloadSettings": "Reload settings",
+    "importRecoveryBackup": "Restore from backup",
+    "confirmRecovery": "Replace the current settings and apply this backup?"
   },
   "common": {
     "add": "Add",

@@ -86,14 +86,15 @@ type SaveFilePicker = (options: {
   }>;
 }) => Promise<SaveFileHandle>;
 
-interface BackupSectionProps {
-  config: AppConfig;
-  onUpdateConfig: (newConfig: AppConfig) => void;
-}
+type BackupSectionProps =
+  | { config: AppConfig; onUpdateConfig: (newConfig: AppConfig) => void; onRecoverConfig?: never; recovering?: never }
+  | { config?: never; onUpdateConfig?: never; onRecoverConfig: (newConfig: AppConfig) => Promise<void>; recovering: boolean };
 
 export const BackupSection: React.FC<BackupSectionProps> = ({
   config,
   onUpdateConfig,
+  onRecoverConfig,
+  recovering,
 }) => {
   const styles = useStyles();
   const { t, i18n } = useTranslation();
@@ -109,6 +110,7 @@ export const BackupSection: React.FC<BackupSectionProps> = ({
 
   // 1. Export config with native system save dialog
   const handleExport = async () => {
+    if (!config) return;
     const now = new Date();
     const year = now.getFullYear();
     const month = String(now.getMonth() + 1).padStart(2, "0");
@@ -259,10 +261,21 @@ export const BackupSection: React.FC<BackupSectionProps> = ({
   };
 
   // Confirm import
-  const handleConfirmImport = () => {
+  const handleConfirmImport = async () => {
     if (!pendingConfig) return;
 
     const normalized = normalizeImportedConfig(pendingConfig);
+    if (onRecoverConfig) {
+      setIsImportWarningOpen(false);
+      setPendingConfig(null);
+      try {
+        await onRecoverConfig(normalized);
+      } catch (error) {
+        setFeedback({ isError: true, msg: t("app.applyFailed", { err: String(error) }) });
+      }
+      return;
+    }
+
     onUpdateConfig(normalized);
     if (normalized.language) {
       i18n.changeLanguage(normalized.language);
@@ -275,6 +288,7 @@ export const BackupSection: React.FC<BackupSectionProps> = ({
 
   // 3. Confirm reset
   const handleConfirmReset = () => {
+    if (!onUpdateConfig) return;
     onUpdateConfig(DEFAULT_CONFIG);
     i18n.changeLanguage(DEFAULT_CONFIG.language);
     setIsResetConfirmOpen(false);
@@ -293,37 +307,39 @@ export const BackupSection: React.FC<BackupSectionProps> = ({
 
       {/* Three clean white buttons */}
       <div className={styles.btnRow}>
-        <Button
+        {!onRecoverConfig && <Button
           size="small"
           className={styles.whiteBtn}
           icon={<ArrowDownload20Regular />}
           onClick={handleExport}
         >
           {t("backup.exportBtn")}
-        </Button>
+        </Button>}
 
         <Button
           size="small"
           className={styles.whiteBtn}
           icon={<ArrowUpload20Regular />}
           onClick={handleSelectImportFile}
+          disabled={recovering}
         >
-          {t("backup.importBtn")}
+          {onRecoverConfig ? t("app.importRecoveryBackup") : t("backup.importBtn")}
         </Button>
 
-        <Button
+        {!onRecoverConfig && <Button
           size="small"
           className={styles.whiteBtn}
           icon={<ArrowReset20Regular />}
           onClick={() => setIsResetConfirmOpen(true)}
         >
           {t("backup.resetBtn")}
-        </Button>
+        </Button>}
       </div>
 
       {/* Brief feedback status */}
       {feedback && (
         <div
+          role="status"
           className={`${styles.feedbackRow} ${
             feedback.isError ? styles.errorMsg : styles.successMsg
           }`}
@@ -347,7 +363,7 @@ export const BackupSection: React.FC<BackupSectionProps> = ({
             <DialogTitle>
               <div className={styles.dialogWarningHeader}>
                 <Warning20Regular />
-                <span>{t("backup.importWarningTitle")}</span>
+                <span>{onRecoverConfig ? t("app.confirmRecovery") : t("backup.importWarningTitle")}</span>
               </div>
             </DialogTitle>
             <DialogActions>

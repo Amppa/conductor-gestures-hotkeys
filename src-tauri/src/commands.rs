@@ -35,7 +35,6 @@ fn portable_data_dir_for_executable(executable: &Path) -> Option<PathBuf> {
 fn app_data_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     if let Ok(executable) = env::current_exe() {
         if let Some(portable_dir) = portable_data_dir_for_executable(&executable) {
-            fs::create_dir_all(&portable_dir).map_err(|e| e.to_string())?;
             return Ok(portable_dir);
         }
     }
@@ -43,9 +42,7 @@ fn app_data_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
 }
 
 pub fn config_file_path(app: &tauri::AppHandle) -> Result<PathBuf, String> {
-    let dir = app_data_dir(app)?;
-    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    Ok(dir.join("config.json"))
+    Ok(app_data_dir(app)?.join("config.json"))
 }
 
 pub fn runtime_dir_path(app: &tauri::AppHandle) -> Result<PathBuf, String> {
@@ -128,18 +125,76 @@ fn validate_enabled_binding_duplicates(config: &AppConfig) -> Result<(), String>
 // -----------------------------------------------------------------------------
 // IPC Commands
 // -----------------------------------------------------------------------------
-#[tauri::command]
-pub fn load_config(app: tauri::AppHandle) -> Result<AppConfig, String> {
-    let path = config_file_path(&app)?;
-    if !path.exists() {
-        return Ok(default_app_config());
-    }
-    let content = fs::read_to_string(path).map_err(|e| e.to_string())?;
-    let mut config: AppConfig =
-        serde_json::from_str(&content).map_err(|e| format!("解析設定檔失敗: {e}"))?;
-    normalize_config_triggers(&mut config);
+#[derive(Debug, serde::Serialize)]
+pub struct ConfigLoadError {
+    kind: ConfigLoadErrorKind,
+    path: Option<PathBuf>,
+    detail: String,
+}
 
+#[derive(Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+enum ConfigLoadErrorKind {
+    Path,
+    Read,
+    Parse,
+}
+
+fn read_config_file(path: &Path) -> Result<AppConfig, ConfigLoadError> {
+    let content = match fs::read_to_string(path) {
+        Ok(content) => content,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            return Ok(default_app_config());
+        }
+        Err(error) => {
+            return Err(ConfigLoadError {
+                kind: ConfigLoadErrorKind::Read,
+                path: Some(path.to_path_buf()),
+                detail: error.to_string(),
+            });
+        }
+    };
+    let mut config = serde_json::from_str(&content).map_err(|error| ConfigLoadError {
+        kind: ConfigLoadErrorKind::Parse,
+        path: Some(path.to_path_buf()),
+        detail: error.to_string(),
+    })?;
+    normalize_config_triggers(&mut config);
     Ok(config)
+}
+
+#[tauri::command]
+pub fn load_config(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+) -> Result<AppConfig, ConfigLoadError> {
+    let _guard = state.apply_lock.lock().map_err(|error| ConfigLoadError {
+        kind: ConfigLoadErrorKind::Read,
+        path: config_file_path(&app).ok(),
+        detail: error.to_string(),
+    })?;
+    let result = config_file_path(&app)
+        .map_err(|detail| ConfigLoadError {
+            kind: ConfigLoadErrorKind::Path,
+            path: None,
+            detail,
+        })
+        .and_then(|path| read_config_file(&path));
+    state
+        .config_load_failed
+        .store(result.is_err(), Ordering::SeqCst);
+    result
+}
+
+fn require_writable_config(app: &tauri::AppHandle, state: &AppState) -> Result<(), String> {
+    if state.config_load_failed.load(Ordering::SeqCst) {
+        return Err("請先重新讀取設定或從備份復原。".into());
+    }
+    if let Err(error) = read_config_file(&config_file_path(app)?) {
+        state.config_load_failed.store(true, Ordering::SeqCst);
+        return Err(format!("請先重新讀取設定或從備份復原。{}", error.detail));
+    }
+    Ok(())
 }
 
 /// Parses and validates an imported backup without touching the persisted config.
@@ -171,9 +226,22 @@ pub fn validate_imported_config(content: String) -> Result<AppConfig, String> {
 }
 
 #[tauri::command]
-pub fn save_config(app: tauri::AppHandle, config: AppConfig) -> Result<(), String> {
-    let path = config_file_path(&app)?;
-    let content = serde_json::to_string_pretty(&config).map_err(|e| e.to_string())?;
+pub fn save_config(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    config: AppConfig,
+) -> Result<(), String> {
+    let _guard = state.apply_lock.lock().map_err(|e| e.to_string())?;
+    require_writable_config(&app, &state)?;
+    write_config_file(&app, &config)
+}
+
+fn write_config_file(app: &tauri::AppHandle, config: &AppConfig) -> Result<(), String> {
+    let path = config_file_path(app)?;
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    let content = serde_json::to_string_pretty(config).map_err(|e| e.to_string())?;
     let prepared = path.with_extension("json.new");
     fs::write(&prepared, content).map_err(|e| e.to_string())?;
     if path.exists() {
@@ -199,14 +267,37 @@ pub fn apply_config(
     state: State<'_, AppState>,
     config: AppConfig,
 ) -> Result<ApplyResult, String> {
-    // Serialize applies so two requests never swap runtime files concurrently.
-    let _apply_guard = state
-        .apply_lock
-        .lock()
-        .map_err(|_| "無法取得套用鎖定".to_string())?;
+    let _guard = state.apply_lock.lock().map_err(|e| e.to_string())?;
+    require_writable_config(&app, &state)?;
+    apply_config_to_engine(&app, &state, &config, false)
+}
 
+#[tauri::command]
+pub fn recover_config(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    config: AppConfig,
+) -> Result<ApplyResult, String> {
+    let _guard = state.apply_lock.lock().map_err(|e| e.to_string())?;
+    if !state.config_load_failed.load(Ordering::SeqCst) {
+        return Err("設定未處於復原狀態。".into());
+    }
+    if config.version > CURRENT_CONFIG_VERSION {
+        return Err("備份版本高於目前支援的版本。".into());
+    }
+    let result = apply_config_to_engine(&app, &state, &config, true)?;
+    state.config_load_failed.store(false, Ordering::SeqCst);
+    Ok(result)
+}
+
+fn apply_config_to_engine(
+    app: &tauri::AppHandle,
+    state: &AppState,
+    config: &AppConfig,
+    recovering: bool,
+) -> Result<ApplyResult, String> {
     // 0. Validate enabled rules before writing any runtime or configuration files.
-    validate_enabled_binding_duplicates(&config)?;
+    validate_enabled_binding_duplicates(config)?;
 
     // 1. Pre-flight check: ensure AutoHotkey executable exists
     let ahk_exe = autohotkey_exe_path()?;
@@ -218,19 +309,23 @@ pub fn apply_config(
         .as_millis() as u64;
 
     let source_engine_path = gesture_engine_template_path()?;
-    let script_content = generate_ahk_script(&config, revision);
+    let script_content = generate_ahk_script(config, revision);
 
     stage_and_validate_script(&ahk_exe, &source_engine_path, &script_content, revision)?;
 
     // 3. Persist the configuration only after the staged pair validates.
-    let had_prev_config = config_file_path(&app)?.exists();
-    save_config(app.clone(), config.clone())?;
+    let had_prev_config = config_file_path(app)?.exists();
+    if !recovering {
+        write_config_file(app, config)?;
+    }
 
     // 4. Stop the active engine before swapping runtime files to avoid Windows file locks.
-    let runtime_dir = runtime_dir_path(&app)?;
+    let runtime_dir = runtime_dir_path(app)?;
     let script_path = runtime_dir.join(RUNTIME_SCRIPT_NAME);
-    if let Err(stop_error) = stop_active_engine(&state) {
-        let _ = restore_config_file(&app, had_prev_config);
+    if let Err(stop_error) = stop_active_engine(state) {
+        if !recovering {
+            let _ = restore_config_file(app, had_prev_config);
+        }
         return Err(stop_error);
     }
 
@@ -238,7 +333,9 @@ pub fn apply_config(
     if let Err(deploy_error) =
         deploy_runtime_pair(&runtime_dir, &source_engine_path, &script_content)
     {
-        let _ = restore_config_file(&app, had_prev_config);
+        if !recovering {
+            let _ = restore_config_file(app, had_prev_config);
+        }
         let rollback =
             try_restart_previous_engine(&ahk_exe, &runtime_dir, &script_path).and_then(|process| {
                 let Some(process) = process else {
@@ -261,7 +358,9 @@ pub fn apply_config(
     let engine_process = match start_engine(&ahk_exe, &runtime_dir, &script_path) {
         Ok(process) => process,
         Err(start_error) => {
-            let _ = restore_config_file(&app, had_prev_config);
+            if !recovering {
+                let _ = restore_config_file(app, had_prev_config);
+            }
             let rollback = try_restart_previous_engine(&ahk_exe, &runtime_dir, &script_path)
                 .and_then(|process| process.ok_or_else(|| "沒有完整的上一版引擎可重新啟動".into()));
             let outcome = match rollback {
@@ -282,6 +381,21 @@ pub fn apply_config(
         .engine_process
         .lock()
         .map_err(|_| "無法記錄新的手勢引擎行程".to_string())? = Some(engine_process);
+
+    // A recovery must leave the original file in place until the engine starts.
+    if recovering {
+        if let Err(write_error) = write_config_file(app, config) {
+            let rollback = stop_active_engine(state).and_then(|()| {
+                let previous = try_restart_previous_engine(&ahk_exe, &runtime_dir, &script_path)?;
+                *state.engine_process.lock().map_err(|e| e.to_string())? = previous;
+                Ok(())
+            });
+            return Err(match rollback {
+                Ok(()) => write_error,
+                Err(error) => format!("{write_error} 回滾失敗：{error}"),
+            });
+        }
+    }
 
     Ok(ApplyResult {
         success: true,
@@ -400,6 +514,7 @@ pub fn set_engine_paused(
 
 #[tauri::command]
 pub async fn export_config_dialog(
+    app: tauri::AppHandle,
     content: String,
     default_file_name: String,
 ) -> Result<Option<String>, String> {
@@ -410,6 +525,9 @@ pub async fn export_config_dialog(
         .await;
 
     if let Some(handle) = file {
+        let state = app.state::<AppState>();
+        let _guard = state.apply_lock.lock().map_err(|e| e.to_string())?;
+        require_writable_config(&app, &state)?;
         let path = handle.path().to_path_buf();
         fs::write(&path, content).map_err(|e| e.to_string())?;
         Ok(Some(path.to_string_lossy().to_string()))
@@ -459,6 +577,26 @@ mod tests {
         env, fs,
         time::{SystemTime, UNIX_EPOCH},
     };
+
+    #[test]
+    fn reports_invalid_config_with_its_path_and_preserves_the_file() {
+        let timestamp = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let path = env::temp_dir().join(format!("conductor-config-test-{timestamp}.json"));
+        assert_eq!(
+            super::read_config_file(&path).unwrap().version,
+            CURRENT_CONFIG_VERSION
+        );
+        let original = b"{ broken json";
+        fs::write(&path, original).unwrap();
+        let error = super::read_config_file(&path).unwrap_err();
+        assert_eq!(error.kind, super::ConfigLoadErrorKind::Parse);
+        assert_eq!(error.path.as_deref(), Some(path.as_path()));
+        assert_eq!(fs::read(&path).unwrap(), original);
+        fs::remove_file(path).unwrap();
+    }
 
     #[test]
     fn portable_marker_places_data_next_to_the_executable() {

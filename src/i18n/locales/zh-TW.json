@@ -2,7 +2,14 @@
   "app": {
     "title": "Conductor",
     "subtitle": "手勢與熱鍵指揮家",
-    "applyFailed": "套用失敗: {{err}}"
+    "applyFailed": "套用失敗: {{err}}",
+    "loadingSettings": "正在讀取設定…",
+    "settingsLoadFailed": "無法載入設定",
+    "invalidSettings": "設定檔格式有誤。請修正後重新讀取，或從備份復原。",
+    "unreadableSettings": "無法讀取設定檔。請檢查檔案後重新讀取，或從備份復原。",
+    "reloadSettings": "重新讀取設定",
+    "importRecoveryBackup": "匯入備份",
+    "confirmRecovery": "要用這份備份取代目前的設定並套用嗎？"
   },
   "common": {
     "add": "新增",
