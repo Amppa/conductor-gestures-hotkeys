@@ -129,6 +129,7 @@
     "unsupportedMouseGesture": "Gestures support R, X1 or X2 with directions or one wheel direction. Mixed direction and wheel input is not supported; use button triggers for chords.",
     "wrongMousePage": "Match the selected category: button triggers have no movement, and direction and wheel gestures cannot be mixed.",
     "leftOnlyUnsupported": "The left button cannot be used alone.",
+    "buttonSingleClickUnsupported": "This button cannot be clicked alone",
     "inputDescription": "A gesture is press, move, release; or press and scroll.\nTrigger buttons are limited to the right button, X1 and X2.",
     "invalidStroke": "Invalid trigger. Use valid directions or wheel up/down operations and check the commas.",
     "singleClickUnsupported": "This mouse button does not support click-only triggers. Add a direction or wheel operation.",

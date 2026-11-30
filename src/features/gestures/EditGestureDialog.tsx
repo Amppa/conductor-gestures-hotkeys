@@ -193,6 +193,10 @@ export const EditGestureDialog: React.FC<EditGestureDialogProps> = ({
     });
   };
 
+  const parsedCommand = parseGestureInput(commandText, trigger);
+  const canSaveButtonMode =
+    !parsedCommand.error && mouseTriggerKind(parsedCommand) === "buttons";
+
   const commandSection = (
     <>
       <div className={styles.formRow}>
@@ -204,7 +208,7 @@ export const EditGestureDialog: React.FC<EditGestureDialogProps> = ({
           placeholder={t(buttonMode ? "gestures.buttonRecorderEmpty" : "dialogs.gestureStrokePlaceholder")}
         />
       </div>
-      {error && <div role="alert">{t(`gestures.${error}`)}</div>}
+      {!buttonMode && error && <div role="alert">{t(`gestures.${error}`)}</div>}
     </>
   );
 
@@ -306,7 +310,7 @@ export const EditGestureDialog: React.FC<EditGestureDialogProps> = ({
             <Button
               appearance="primary"
               onClick={handleSave}
-              disabled={activeTab === "record"}
+              disabled={activeTab === "record" || (buttonMode && !canSaveButtonMode)}
             >
               {t("dialogs.save")}
             </Button>

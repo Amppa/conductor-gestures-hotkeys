@@ -38,9 +38,8 @@ export function resolveMouseButtonCapture(
 ): MouseButtonCaptureResult {
   const raw = formatCanonicalMouseChord(pressedKeys);
   if (!raw) return { trigger: null, rawTrigger: "", hintKey: null };
-  if (raw === "L") return { trigger: null, rawTrigger: raw, hintKey: "leftOnlyUnsupported" };
-  if (raw === "M" || raw === "R") {
-    return { trigger: null, rawTrigger: raw, hintKey: "singleClickUnsupported" };
+  if (raw === "L" || raw === "M" || raw === "R") {
+    return { trigger: null, rawTrigger: raw, hintKey: "gestures.buttonSingleClickUnsupported" };
   }
   if (
     (raw === "X1" || raw === "X2") &&
@@ -53,5 +52,5 @@ export function resolveMouseButtonCapture(
   if (mouseTriggerKind({ trigger: raw, steps: [] }) === "buttons") {
     return { trigger: raw, rawTrigger: raw, hintKey: null };
   }
-  return { trigger: null, rawTrigger: raw, hintKey: "invalidStroke" };
+  return { trigger: null, rawTrigger: raw, hintKey: "gestures.invalidStroke" };
 }

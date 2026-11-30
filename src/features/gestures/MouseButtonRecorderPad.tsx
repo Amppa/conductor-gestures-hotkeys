@@ -179,7 +179,7 @@ export const MouseButtonRecorderPad: React.FC<MouseButtonRecorderPadProps> = ({
         </div>
         {isInvalid && invalidCapture && (
           <Caption1 role="status" className={styles.warning}>
-            {t(`gestures.${invalidCapture.hintKey}`)}
+            {t(invalidCapture.hintKey)}
           </Caption1>
         )}
       </div>

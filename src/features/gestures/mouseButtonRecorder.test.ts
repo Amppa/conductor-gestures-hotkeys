@@ -47,17 +47,17 @@ describe("mouseButtonRecorder", () => {
     expect(resolveMouseButtonCapture(["L"], "X1", 100)).toEqual({
       trigger: null,
       rawTrigger: "L",
-      hintKey: "leftOnlyUnsupported",
+      hintKey: "gestures.buttonSingleClickUnsupported",
     });
     expect(resolveMouseButtonCapture(["M"], "X1", 100)).toEqual({
       trigger: null,
       rawTrigger: "M",
-      hintKey: "singleClickUnsupported",
+      hintKey: "gestures.buttonSingleClickUnsupported",
     });
     expect(resolveMouseButtonCapture(["R"], "X1", 100)).toEqual({
       trigger: null,
       rawTrigger: "R",
-      hintKey: "singleClickUnsupported",
+      hintKey: "gestures.buttonSingleClickUnsupported",
     });
   });
 
