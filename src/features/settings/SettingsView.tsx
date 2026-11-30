@@ -8,6 +8,7 @@ import {
 } from "@fluentui/react-components";
 import { useTranslation } from "react-i18next";
 import { AppConfig, Language } from "../../domain/types";
+import type { RuntimeErrorReason, RuntimeStatus } from "../../app/configService";
 import { BackupSection } from "./BackupView";
 import { PageHeader, usePageStyles } from "../../shared/pageStyles";
 
@@ -64,9 +65,24 @@ const useStyles = makeStyles({
   },
 });
 
+const runtimeLabels = {
+  running: "settings.engineRunning",
+  paused: "settings.enginePaused",
+  stopped: "settings.engineStopped",
+} as const;
+
+const runtimeErrors: Record<RuntimeErrorReason, string> = {
+  autohotkey_missing: "settings.engineAutoHotkeyMissing",
+  engine_template_missing: "settings.engineTemplateMissing",
+  inspection_failed: "settings.engineInspectionFailed",
+  engine_exited: "settings.engineExited",
+  apply_failed: "settings.engineApplyFailed",
+};
+
 interface SettingsViewProps {
   config: AppConfig;
   autostartEnabled: boolean;
+  runtimeStatus: RuntimeStatus | null;
   onUpdateConfig: (newConfig: AppConfig) => void;
   onToggleAutostart: (enabled: boolean) => void;
 }
@@ -74,6 +90,7 @@ interface SettingsViewProps {
 export const SettingsView: React.FC<SettingsViewProps> = ({
   config,
   autostartEnabled,
+  runtimeStatus,
   onUpdateConfig,
   onToggleAutostart,
 }) => {
@@ -103,6 +120,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     <div className={page.container}>
       <PageHeader title={t("nav.settings")} />
       <div className={styles.settingsList}>
+        {runtimeStatus && (
+          <div className={styles.row}>
+            <span className={styles.itemLabel}>{t("settings.engineStatusTitle")}</span>
+            <span role="status">
+              {t(runtimeStatus.state === "error"
+                ? runtimeErrors[runtimeStatus.reason]
+                : runtimeLabels[runtimeStatus.state])}
+            </span>
+          </div>
+        )}
         <div className={styles.row}>
           <span className={styles.itemLabel}>{t("settings.languageTitle")}</span>
           <Select

@@ -12,7 +12,7 @@ use tauri_plugin_autostart::ManagerExt;
 
 use crate::config::{
     default_app_config, normalize_config_triggers, normalize_trigger, AppConfig, ApplyResult,
-    ProcessItem, RuntimeStatus, CURRENT_CONFIG_VERSION,
+    ProcessItem, RuntimeErrorReason, RuntimeStatus, CURRENT_CONFIG_VERSION,
 };
 use crate::generator::generate_ahk_script;
 use crate::runtime::{
@@ -269,7 +269,11 @@ pub fn apply_config(
 ) -> Result<ApplyResult, String> {
     let _guard = state.apply_lock.lock().map_err(|e| e.to_string())?;
     require_writable_config(&app, &state)?;
-    apply_config_to_engine(&app, &state, &config, false)
+    let result = apply_config_to_engine(&app, &state, &config, false);
+    state
+        .engine_apply_failed
+        .store(result.is_err(), Ordering::SeqCst);
+    result
 }
 
 #[tauri::command]
@@ -285,9 +289,14 @@ pub fn recover_config(
     if config.version > CURRENT_CONFIG_VERSION {
         return Err("備份版本高於目前支援的版本。".into());
     }
-    let result = apply_config_to_engine(&app, &state, &config, true)?;
-    state.config_load_failed.store(false, Ordering::SeqCst);
-    Ok(result)
+    let result = apply_config_to_engine(&app, &state, &config, true);
+    state
+        .engine_apply_failed
+        .store(result.is_err(), Ordering::SeqCst);
+    if result.is_ok() {
+        state.config_load_failed.store(false, Ordering::SeqCst);
+    }
+    result
 }
 
 fn apply_config_to_engine(
@@ -436,38 +445,38 @@ pub fn get_running_processes() -> Vec<ProcessItem> {
 
 #[tauri::command]
 pub fn get_runtime_status(state: State<'_, AppState>) -> RuntimeStatus {
-    if let Err(e) = autohotkey_exe_path() {
-        return RuntimeStatus {
-            state: "error".into(),
-            applied_revision: None,
-            msg: e,
-        };
-    }
-
-    let is_running = state
+    let process_status = state
         .engine_process
         .lock()
-        .ok()
-        .and_then(|mut guard| {
-            guard
-                .as_mut()
-                .map(|child| child.try_wait().ok().flatten().is_none())
-        })
-        .unwrap_or(false);
+        .map(|mut guard| guard.as_mut().map(|process| process.try_wait()).transpose());
+    let engine_exited = match process_status {
+        Ok(Ok(Some(None))) => {
+            return if state.paused.load(Ordering::SeqCst) {
+                RuntimeStatus::Paused
+            } else {
+                RuntimeStatus::Running
+            };
+        }
+        Ok(Ok(status)) => status.is_some(),
+        _ => {
+            return RuntimeStatus::Error {
+                reason: RuntimeErrorReason::InspectionFailed,
+            }
+        }
+    };
 
-    if is_running {
-        RuntimeStatus {
-            state: "running".into(),
-            applied_revision: None,
-            msg: "AutoHotkey v2 手勢引擎運作中".into(),
-        }
+    let reason = if autohotkey_exe_path().is_err() {
+        RuntimeErrorReason::AutohotkeyMissing
+    } else if gesture_engine_template_path().is_err() {
+        RuntimeErrorReason::EngineTemplateMissing
+    } else if engine_exited {
+        RuntimeErrorReason::EngineExited
+    } else if state.engine_apply_failed.load(Ordering::SeqCst) {
+        RuntimeErrorReason::ApplyFailed
     } else {
-        RuntimeStatus {
-            state: "stopped".into(),
-            applied_revision: None,
-            msg: "AutoHotkey v2 手勢引擎尚未啟動".into(),
-        }
-    }
+        return RuntimeStatus::Stopped;
+    };
+    RuntimeStatus::Error { reason }
 }
 
 #[tauri::command]

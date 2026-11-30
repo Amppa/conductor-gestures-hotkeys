@@ -195,11 +195,22 @@ pub struct ApplyResult {
 }
 
 #[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct RuntimeStatus {
-    pub state: String,
-    pub applied_revision: Option<u64>,
-    pub msg: String,
+#[serde(tag = "state", rename_all = "snake_case")]
+pub enum RuntimeStatus {
+    Running,
+    Paused,
+    Stopped,
+    Error { reason: RuntimeErrorReason },
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RuntimeErrorReason {
+    AutohotkeyMissing,
+    EngineTemplateMissing,
+    InspectionFailed,
+    EngineExited,
+    ApplyFailed,
 }
 
 #[derive(Clone, Debug, Serialize)]

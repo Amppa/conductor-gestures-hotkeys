@@ -14,6 +14,7 @@ use tauri_plugin_autostart::MacosLauncher;
 pub struct AppState {
     pub paused: AtomicBool,
     pub config_load_failed: AtomicBool,
+    pub engine_apply_failed: AtomicBool,
     pub engine_process: Mutex<Option<Child>>,
     pub apply_lock: Mutex<()>,
     pub pause_item: Mutex<Option<tauri::menu::MenuItem<tauri::Wry>>>,
@@ -24,6 +25,7 @@ pub fn run() {
         .manage(AppState {
             paused: AtomicBool::new(false),
             config_load_failed: AtomicBool::new(false),
+            engine_apply_failed: AtomicBool::new(false),
             engine_process: Mutex::new(None),
             apply_lock: Mutex::new(()),
             pause_item: Mutex::new(None),

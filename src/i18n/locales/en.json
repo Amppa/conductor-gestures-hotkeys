@@ -37,6 +37,15 @@
     "retry": "Retry Engine"
   },
   "settings": {
+    "engineStatusTitle": "Gesture engine",
+    "engineRunning": "Running",
+    "enginePaused": "Paused",
+    "engineStopped": "Stopped",
+    "engineAutoHotkeyMissing": "AutoHotkey64.exe is missing. Extract the complete Conductor ZIP again.",
+    "engineTemplateMissing": "GestureEngine.ahk is missing. Extract the complete Conductor ZIP again.",
+    "engineInspectionFailed": "Could not check the engine status.",
+    "engineExited": "The engine exited. Restart Conductor to try again.",
+    "engineApplyFailed": "The engine could not start. Check the Apply message for details.",
     "languageTitle": "Language",
     "thresholdTitle": "Gesture Sensitivity",
     "doubleTapTitle": "Double-Tap Threshold",

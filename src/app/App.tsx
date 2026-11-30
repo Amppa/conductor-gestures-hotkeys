@@ -17,9 +17,11 @@ import { migrateConfig } from "../domain/configNormalization";
 import {
   applyConfig,
   type ConfigLoadError,
+  type RuntimeStatus,
   loadConfig,
   recoverConfig,
   readAutostartEnabled,
+  readRuntimeStatus,
   writeAutostartEnabled,
 } from "./configService";
 
@@ -72,6 +74,7 @@ export const App: React.FC = () => {
   const [savedConfig, setSavedConfig] = useState<AppConfig>(DEFAULT_CONFIG);
   const [autostartEnabled, setAutostartEnabled] = useState(false);
   const [isApplying, setIsApplying] = useState(false);
+  const [runtimeStatus, setRuntimeStatus] = useState<RuntimeStatus | null>(null);
   const [applyError, setApplyError] = useState<string | null>(null);
   const [startup, setStartup] = useState<
     { state: "loading" | "ready" } | { state: "failed"; error: ConfigLoadError }
@@ -84,11 +87,26 @@ export const App: React.FC = () => {
 
   const configRef = useRef(config);
   const applySeqRef = useRef(0);
+  const statusSeqRef = useRef(0);
   const initStartedRef = useRef(false);
 
   useEffect(() => {
     configRef.current = config;
   }, [config]);
+
+  const refreshRuntimeStatus = useCallback(async () => {
+    const request = ++statusSeqRef.current;
+    const status = await readRuntimeStatus();
+    if (request === statusSeqRef.current) setRuntimeStatus(status);
+  }, []);
+
+  useEffect(() => {
+    if (startup.state !== "ready") return;
+    void refreshRuntimeStatus();
+    const onFocus = () => void refreshRuntimeStatus();
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
+  }, [refreshRuntimeStatus, startup.state]);
 
   const runApply = useCallback(async (target: AppConfig) => {
     const applyId = ++applySeqRef.current;
@@ -114,9 +132,10 @@ export const App: React.FC = () => {
     } finally {
       if (applyId === applySeqRef.current) {
         setIsApplying(false);
+        void refreshRuntimeStatus();
       }
     }
-  }, [t]);
+  }, [refreshRuntimeStatus, t]);
 
   const loadAutostart = useCallback(async () => {
     const autostart = await readAutostartEnabled();
@@ -342,6 +361,7 @@ export const App: React.FC = () => {
             <SettingsView
               config={config}
               autostartEnabled={autostartEnabled}
+              runtimeStatus={runtimeStatus}
               onUpdateConfig={setConfig}
               onToggleAutostart={handleToggleAutostart}
             />
