@@ -2,7 +2,14 @@
   "app": {
     "title": "Conductor",
     "subtitle": "手勢與熱鍵指揮家",
-    "applyFailed": "套用失敗: {{err}}"
+    "applyFailed": "套用失敗: {{err}}",
+    "loadingSettings": "正在讀取設定…",
+    "settingsLoadFailed": "無法載入設定",
+    "invalidSettings": "設定檔格式有誤。請修正後重新讀取，或從備份復原。",
+    "unreadableSettings": "無法讀取設定檔。請檢查檔案後重新讀取，或從備份復原。",
+    "reloadSettings": "重新讀取設定",
+    "importRecoveryBackup": "匯入備份",
+    "confirmRecovery": "要用這份備份取代目前的設定並套用嗎？"
   },
   "common": {
     "add": "新增",
@@ -30,6 +37,15 @@
     "retry": "重試啟動"
   },
   "settings": {
+    "engineStatusTitle": "手勢引擎",
+    "engineRunning": "執行中",
+    "enginePaused": "已暫停",
+    "engineStopped": "已停止",
+    "engineAutoHotkeyMissing": "找不到 AutoHotkey64.exe，請重新解壓縮完整的 Conductor ZIP。",
+    "engineTemplateMissing": "找不到 GestureEngine.ahk，請重新解壓縮完整的 Conductor ZIP。",
+    "engineInspectionFailed": "無法查詢引擎狀態。",
+    "engineExited": "引擎已結束，請重新啟動 Conductor 再試。",
+    "engineApplyFailed": "無法啟動引擎，請查看套用訊息。",
     "languageTitle": "語言",
     "thresholdTitle": "手勢靈敏度",
     "doubleTapTitle": "連擊判定時間",

@@ -2,7 +2,14 @@
   "app": {
     "title": "Conductor",
     "subtitle": "Gesture & Hotkey Manager",
-    "applyFailed": "Apply failed: {{err}}"
+    "applyFailed": "Apply failed: {{err}}",
+    "loadingSettings": "Loading settings…",
+    "settingsLoadFailed": "Could not load settings",
+    "invalidSettings": "The configuration file is invalid. Fix the file and reload it, or restore a backup.",
+    "unreadableSettings": "The configuration file could not be read. Check the file and reload it, or restore a backup.",
+    "reloadSettings": "Reload settings",
+    "importRecoveryBackup": "Restore from backup",
+    "confirmRecovery": "Replace the current settings and apply this backup?"
   },
   "common": {
     "add": "Add",
@@ -30,6 +37,15 @@
     "retry": "Retry Engine"
   },
   "settings": {
+    "engineStatusTitle": "Gesture engine",
+    "engineRunning": "Running",
+    "enginePaused": "Paused",
+    "engineStopped": "Stopped",
+    "engineAutoHotkeyMissing": "AutoHotkey64.exe is missing. Extract the complete Conductor ZIP again.",
+    "engineTemplateMissing": "GestureEngine.ahk is missing. Extract the complete Conductor ZIP again.",
+    "engineInspectionFailed": "Could not check the engine status.",
+    "engineExited": "The engine exited. Restart Conductor to try again.",
+    "engineApplyFailed": "The engine could not start. Check the Apply message for details.",
     "languageTitle": "Language",
     "thresholdTitle": "Gesture Sensitivity",
     "doubleTapTitle": "Double-Tap Threshold",

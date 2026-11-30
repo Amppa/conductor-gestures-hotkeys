@@ -1,6 +1,7 @@
 pub mod commands;
 pub mod config;
 pub mod generator;
+mod runtime;
 pub mod tray;
 
 use std::{
@@ -12,6 +13,8 @@ use tauri_plugin_autostart::MacosLauncher;
 
 pub struct AppState {
     pub paused: AtomicBool,
+    pub config_load_failed: AtomicBool,
+    pub engine_apply_failed: AtomicBool,
     pub engine_process: Mutex<Option<Child>>,
     pub apply_lock: Mutex<()>,
     pub pause_item: Mutex<Option<tauri::menu::MenuItem<tauri::Wry>>>,
@@ -21,6 +24,8 @@ pub fn run() {
     tauri::Builder::default()
         .manage(AppState {
             paused: AtomicBool::new(false),
+            config_load_failed: AtomicBool::new(false),
+            engine_apply_failed: AtomicBool::new(false),
             engine_process: Mutex::new(None),
             apply_lock: Mutex::new(()),
             pause_item: Mutex::new(None),
@@ -48,6 +53,7 @@ pub fn run() {
             commands::validate_imported_config,
             commands::save_config,
             commands::apply_config,
+            commands::recover_config,
             commands::get_runtime_status,
             commands::get_running_processes,
             commands::autostart_enabled,

@@ -6,16 +6,35 @@ export interface ApplyResult {
   msg: string;
 }
 
-/**
- * Loads the persisted configuration. Returns null when the app runs in a
- * plain browser without the Tauri bridge.
- */
-export async function loadConfig(): Promise<AppConfig | null> {
-  try {
-    return await invokeTauri<AppConfig>("load_config");
-  } catch {
-    return null;
+export interface ConfigLoadError {
+  kind: "path" | "read" | "parse";
+  path: string | null;
+  detail: string;
+}
+
+type ConfigLoadResult =
+  | { state: "preview" }
+  | { state: "loaded"; config: AppConfig }
+  | { state: "failed"; error: ConfigLoadError };
+
+export async function loadConfig(): Promise<ConfigLoadResult> {
+  if (!("__TAURI_INTERNALS__" in window)) {
+    return { state: "preview" };
   }
+  try {
+    return { state: "loaded", config: await invokeTauri<AppConfig>("load_config") };
+  } catch (error) {
+    if (error && typeof error === "object" && "kind" in error && "detail" in error &&
+        "path" in error && (error.kind === "path" || error.kind === "read" || error.kind === "parse") &&
+        typeof error.detail === "string" && (error.path === null || typeof error.path === "string")) {
+      return { state: "failed", error: { kind: error.kind, path: error.path, detail: error.detail } };
+    }
+    return { state: "failed", error: { kind: "read", path: null, detail: String(error) } };
+  }
+}
+
+export async function recoverConfig(config: AppConfig): Promise<ApplyResult> {
+  return invokeTauri<ApplyResult>("recover_config", { config });
 }
 
 /**
@@ -28,6 +47,26 @@ export async function validateImportedConfig(content: string): Promise<AppConfig
 
 export async function applyConfig(config: AppConfig): Promise<ApplyResult> {
   return invokeTauri<ApplyResult>("apply_config", { config });
+}
+
+export type RuntimeErrorReason =
+  | "autohotkey_missing"
+  | "engine_template_missing"
+  | "inspection_failed"
+  | "engine_exited"
+  | "apply_failed";
+
+export type RuntimeStatus =
+  | { state: "running" | "paused" | "stopped" }
+  | { state: "error"; reason: RuntimeErrorReason };
+
+export async function readRuntimeStatus(): Promise<RuntimeStatus | null> {
+  if (!("__TAURI_INTERNALS__" in window)) return null;
+  try {
+    return await invokeTauri<RuntimeStatus>("get_runtime_status");
+  } catch {
+    return { state: "error", reason: "inspection_failed" };
+  }
 }
 
 export async function readAutostartEnabled(): Promise<boolean | null> {

@@ -1,29 +1,25 @@
-#[cfg(windows)]
-use std::os::windows::process::CommandExt;
 use std::{
     collections::HashSet,
     env, fs,
     path::{Path, PathBuf},
-    process::{Child, Command},
+    process::Command,
     sync::atomic::Ordering,
-    time::{Duration, SystemTime, UNIX_EPOCH},
+    time::{SystemTime, UNIX_EPOCH},
 };
 
-#[cfg(windows)]
-const CREATE_NO_WINDOW: u32 = 0x08000000;
-
-fn hide_console_window(cmd: &mut Command) {
-    #[cfg(windows)]
-    cmd.creation_flags(CREATE_NO_WINDOW);
-}
 use tauri::{Manager, State};
 use tauri_plugin_autostart::ManagerExt;
 
 use crate::config::{
     default_app_config, normalize_config_triggers, normalize_trigger, AppConfig, ApplyResult,
-    ProcessItem, RuntimeStatus, CURRENT_CONFIG_VERSION,
+    ProcessItem, RuntimeErrorReason, RuntimeStatus, CURRENT_CONFIG_VERSION,
 };
 use crate::generator::generate_ahk_script;
+use crate::runtime::{
+    autohotkey_exe_path, deploy_runtime_pair, gesture_engine_template_path, hide_console_window,
+    replace_file, stage_and_validate_script, start_engine, stop_active_engine,
+    try_restart_previous_engine, RUNTIME_SCRIPT_NAME,
+};
 use crate::AppState;
 
 // -----------------------------------------------------------------------------
@@ -39,7 +35,6 @@ fn portable_data_dir_for_executable(executable: &Path) -> Option<PathBuf> {
 fn app_data_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     if let Ok(executable) = env::current_exe() {
         if let Some(portable_dir) = portable_data_dir_for_executable(&executable) {
-            fs::create_dir_all(&portable_dir).map_err(|e| e.to_string())?;
             return Ok(portable_dir);
         }
     }
@@ -47,9 +42,7 @@ fn app_data_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
 }
 
 pub fn config_file_path(app: &tauri::AppHandle) -> Result<PathBuf, String> {
-    let dir = app_data_dir(app)?;
-    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    Ok(dir.join("config.json"))
+    Ok(app_data_dir(app)?.join("config.json"))
 }
 
 pub fn runtime_dir_path(app: &tauri::AppHandle) -> Result<PathBuf, String> {
@@ -67,39 +60,6 @@ pub fn write_pause_flag(app: &tauri::AppHandle, paused: bool) -> Result<(), Stri
     } else {
         Ok(())
     }
-}
-
-pub fn autohotkey_exe_path(app: &tauri::AppHandle) -> Result<PathBuf, String> {
-    let dev_path =
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../vendor/autohotkey/AutoHotkey64.exe");
-    if dev_path.exists() {
-        return Ok(dev_path);
-    }
-    let release_path = app
-        .path()
-        .resource_dir()
-        .map_err(|e| e.to_string())?
-        .join("vendor/autohotkey/AutoHotkey64.exe");
-    if release_path.exists() {
-        return Ok(release_path);
-    }
-    Err("隨附的 AutoHotkey64.exe 不存在".into())
-}
-
-pub fn gesture_engine_template_path(app: &tauri::AppHandle) -> Result<PathBuf, String> {
-    let dev_path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../engine/GestureEngine.ahk");
-    if dev_path.exists() {
-        return Ok(dev_path);
-    }
-    let release_path = app
-        .path()
-        .resource_dir()
-        .map_err(|e| e.to_string())?
-        .join("engine/GestureEngine.ahk");
-    if release_path.exists() {
-        return Ok(release_path);
-    }
-    Err("隨附的 GestureEngine.ahk 不存在".into())
 }
 
 fn screen_edge_slots(trigger: &str) -> u8 {
@@ -162,147 +122,79 @@ fn validate_enabled_binding_duplicates(config: &AppConfig) -> Result<(), String>
     Ok(())
 }
 
-pub(crate) fn stop_active_engine(state: &AppState) -> Result<(), String> {
-    let mut active_engine = state
-        .engine_process
-        .lock()
-        .map_err(|_| "無法取得手勢引擎行程控制權".to_string())?;
-    let Some(process) = active_engine.as_mut() else {
-        return Ok(());
-    };
-
-    if process
-        .try_wait()
-        .map_err(|error| error.to_string())?
-        .is_none()
-    {
-        process
-            .kill()
-            .map_err(|error| format!("無法停止舊的手勢引擎: {error}"))?;
-        process.wait().map_err(|error| error.to_string())?;
-    }
-    *active_engine = None;
-    Ok(())
-}
-
-// -----------------------------------------------------------------------------
-// Runtime File Swap Helpers
-// -----------------------------------------------------------------------------
-const RUNTIME_ENGINE_NAME: &str = "GestureEngine.ahk";
-const RUNTIME_SCRIPT_NAME: &str = "ActiveGestures.ahk";
-
-fn replace_file(prepared: &Path, target: &Path) -> Result<(), String> {
-    fs::rename(prepared, target).map_err(|e| format!("無法替換 {}: {e}", target.display()))
-}
-
-fn deploy_runtime_pair(
-    runtime_dir: &Path,
-    source_engine: &Path,
-    script_content: &str,
-) -> Result<(), String> {
-    let manifest = runtime_dir.join("rollback.json");
-    if manifest.exists() {
-        fs::remove_file(&manifest).map_err(|e| e.to_string())?;
-    }
-    let engine = runtime_dir.join(RUNTIME_ENGINE_NAME);
-    let script = runtime_dir.join(RUNTIME_SCRIPT_NAME);
-    let prepared_engine = runtime_dir.join("GestureEngine.ahk.new");
-    let prepared_script = runtime_dir.join("ActiveGestures.ahk.new");
-
-    for stale in [&prepared_engine, &prepared_script] {
-        if stale.exists() {
-            fs::remove_file(stale).map_err(|e| e.to_string())?;
-        }
-    }
-
-    fs::copy(source_engine, &prepared_engine).map_err(|e| e.to_string())?;
-    fs::write(&prepared_script, script_content).map_err(|e| e.to_string())?;
-
-    let previous = [engine.exists(), script.exists()];
-    for (current, backup) in [
-        (&engine, runtime_dir.join("GestureEngine.ahk.bak")),
-        (&script, runtime_dir.join("ActiveGestures.ahk.bak")),
-    ] {
-        if current.exists() {
-            fs::copy(current, &backup).map_err(|e| e.to_string())?;
-        }
-    }
-    fs::write(
-        &manifest,
-        serde_json::to_vec(&previous).map_err(|e| e.to_string())?,
-    )
-    .map_err(|e| e.to_string())?;
-
-    replace_file(&prepared_engine, &engine)?;
-    replace_file(&prepared_script, &script)
-}
-
-fn restore_runtime_pair(runtime_dir: &Path) -> Result<bool, String> {
-    let manifest = runtime_dir.join("rollback.json");
-    if !manifest.exists() {
-        return Ok(false);
-    }
-    let previous: [bool; 2] =
-        serde_json::from_slice(&fs::read(&manifest).map_err(|e| e.to_string())?)
-            .map_err(|e| e.to_string())?;
-    let files = [
-        (RUNTIME_ENGINE_NAME, "GestureEngine.ahk.bak"),
-        (RUNTIME_SCRIPT_NAME, "ActiveGestures.ahk.bak"),
-    ];
-    for (index, (_, backup)) in files.iter().enumerate() {
-        if previous[index] && !runtime_dir.join(backup).is_file() {
-            return Err(format!("回滾備份不完整：{backup}"));
-        }
-    }
-    for (index, (name, backup_name)) in files.iter().enumerate() {
-        let backup = runtime_dir.join(backup_name);
-        if previous[index] {
-            fs::copy(&backup, runtime_dir.join(name)).map_err(|e| e.to_string())?;
-        } else if runtime_dir.join(name).exists() {
-            fs::remove_file(runtime_dir.join(name)).map_err(|e| e.to_string())?;
-        }
-    }
-    Ok(previous.iter().all(|exists| *exists))
-}
-
-fn start_engine(ahk_exe: &Path, runtime_dir: &Path, script_path: &Path) -> Result<Child, String> {
-    let mut cmd = Command::new(ahk_exe);
-    hide_console_window(&mut cmd);
-    let mut process = cmd
-        .current_dir(runtime_dir)
-        .arg(script_path)
-        .spawn()
-        .map_err(|e| format!("啟動手勢引擎失敗: {e}"))?;
-
-    // A successful spawn is not proof the script kept running; the engine can
-    // exit immediately on a runtime error, so confirm it survives startup.
-    std::thread::sleep(Duration::from_millis(400));
-    match process.try_wait() {
-        Ok(None) => Ok(process),
-        Ok(Some(status)) => Err(format!("手勢引擎啟動後立即結束（{status}）")),
-        Err(error) => {
-            let _ = process.kill();
-            let _ = process.wait();
-            Err(format!("無法確認手勢引擎狀態: {error}"))
-        }
-    }
-}
-
 // -----------------------------------------------------------------------------
 // IPC Commands
 // -----------------------------------------------------------------------------
-#[tauri::command]
-pub fn load_config(app: tauri::AppHandle) -> Result<AppConfig, String> {
-    let path = config_file_path(&app)?;
-    if !path.exists() {
-        return Ok(default_app_config());
-    }
-    let content = fs::read_to_string(path).map_err(|e| e.to_string())?;
-    let mut config: AppConfig =
-        serde_json::from_str(&content).map_err(|e| format!("解析設定檔失敗: {e}"))?;
-    normalize_config_triggers(&mut config);
+#[derive(Debug, serde::Serialize)]
+pub struct ConfigLoadError {
+    kind: ConfigLoadErrorKind,
+    path: Option<PathBuf>,
+    detail: String,
+}
 
+#[derive(Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+enum ConfigLoadErrorKind {
+    Path,
+    Read,
+    Parse,
+}
+
+fn read_config_file(path: &Path) -> Result<AppConfig, ConfigLoadError> {
+    let content = match fs::read_to_string(path) {
+        Ok(content) => content,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            return Ok(default_app_config());
+        }
+        Err(error) => {
+            return Err(ConfigLoadError {
+                kind: ConfigLoadErrorKind::Read,
+                path: Some(path.to_path_buf()),
+                detail: error.to_string(),
+            });
+        }
+    };
+    let mut config = serde_json::from_str(&content).map_err(|error| ConfigLoadError {
+        kind: ConfigLoadErrorKind::Parse,
+        path: Some(path.to_path_buf()),
+        detail: error.to_string(),
+    })?;
+    normalize_config_triggers(&mut config);
     Ok(config)
+}
+
+#[tauri::command]
+pub fn load_config(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+) -> Result<AppConfig, ConfigLoadError> {
+    let _guard = state.apply_lock.lock().map_err(|error| ConfigLoadError {
+        kind: ConfigLoadErrorKind::Read,
+        path: config_file_path(&app).ok(),
+        detail: error.to_string(),
+    })?;
+    let result = config_file_path(&app)
+        .map_err(|detail| ConfigLoadError {
+            kind: ConfigLoadErrorKind::Path,
+            path: None,
+            detail,
+        })
+        .and_then(|path| read_config_file(&path));
+    state
+        .config_load_failed
+        .store(result.is_err(), Ordering::SeqCst);
+    result
+}
+
+fn require_writable_config(app: &tauri::AppHandle, state: &AppState) -> Result<(), String> {
+    if state.config_load_failed.load(Ordering::SeqCst) {
+        return Err("請先重新讀取設定或從備份復原。".into());
+    }
+    if let Err(error) = read_config_file(&config_file_path(app)?) {
+        state.config_load_failed.store(true, Ordering::SeqCst);
+        return Err(format!("請先重新讀取設定或從備份復原。{}", error.detail));
+    }
+    Ok(())
 }
 
 /// Parses and validates an imported backup without touching the persisted config.
@@ -334,9 +226,22 @@ pub fn validate_imported_config(content: String) -> Result<AppConfig, String> {
 }
 
 #[tauri::command]
-pub fn save_config(app: tauri::AppHandle, config: AppConfig) -> Result<(), String> {
-    let path = config_file_path(&app)?;
-    let content = serde_json::to_string_pretty(&config).map_err(|e| e.to_string())?;
+pub fn save_config(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    config: AppConfig,
+) -> Result<(), String> {
+    let _guard = state.apply_lock.lock().map_err(|e| e.to_string())?;
+    require_writable_config(&app, &state)?;
+    write_config_file(&app, &config)
+}
+
+fn write_config_file(app: &tauri::AppHandle, config: &AppConfig) -> Result<(), String> {
+    let path = config_file_path(app)?;
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    let content = serde_json::to_string_pretty(config).map_err(|e| e.to_string())?;
     let prepared = path.with_extension("json.new");
     fs::write(&prepared, content).map_err(|e| e.to_string())?;
     if path.exists() {
@@ -356,71 +261,55 @@ fn restore_config_file(app: &tauri::AppHandle, had_prev_config: bool) -> Result<
     Ok(())
 }
 
-/// Runs AutoHotkey in validation mode and reports any syntax diagnostics.
-fn validate_script(ahk_exe: &Path, script_path: &Path) -> Result<(), String> {
-    let mut cmd = Command::new(ahk_exe);
-    hide_console_window(&mut cmd);
-    let output = cmd
-        .arg("/ErrorStdOut")
-        .arg("/validate")
-        .arg(script_path)
-        .output()
-        .map_err(|e| format!("無法啟動 AutoHotkey 進行語法檢查: {e}"))?;
-
-    let stdout = String::from_utf8_lossy(&output.stdout);
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    let diagnostics = format!("{}{}", stdout.trim(), stderr.trim());
-
-    if output.status.success() && diagnostics.is_empty() {
-        return Ok(());
-    }
-    Err(format!("產生的 AHK 腳本語法錯誤:\n{}", diagnostics))
-}
-
-/// Validates a paired engine and generated script in a temporary directory so a
-/// failed validation never reaches the live config or runtime files.
-fn stage_and_validate_script(
-    ahk_exe: &Path,
-    source_engine: &Path,
-    script_content: &str,
-    revision: u64,
-) -> Result<(), String> {
-    let staging_dir =
-        env::temp_dir().join(format!("conductor-apply-{}-{revision}", std::process::id()));
-    if staging_dir.exists() {
-        fs::remove_dir_all(&staging_dir).map_err(|e| e.to_string())?;
-    }
-    fs::create_dir_all(&staging_dir).map_err(|e| e.to_string())?;
-
-    let staged_engine = staging_dir.join("GestureEngine.ahk");
-    let staged_script = staging_dir.join("ActiveGestures.ahk");
-
-    let result = fs::copy(source_engine, &staged_engine)
-        .map_err(|e| e.to_string())
-        .and_then(|_| fs::write(&staged_script, script_content).map_err(|e| e.to_string()))
-        .and_then(|_| validate_script(ahk_exe, &staged_script));
-
-    let _ = fs::remove_dir_all(&staging_dir);
-    result
-}
-
 #[tauri::command]
 pub fn apply_config(
     app: tauri::AppHandle,
     state: State<'_, AppState>,
     config: AppConfig,
 ) -> Result<ApplyResult, String> {
-    // Serialize applies so two requests never swap runtime files concurrently.
-    let _apply_guard = state
-        .apply_lock
-        .lock()
-        .map_err(|_| "無法取得套用鎖定".to_string())?;
+    let _guard = state.apply_lock.lock().map_err(|e| e.to_string())?;
+    require_writable_config(&app, &state)?;
+    let result = apply_config_to_engine(&app, &state, &config, false);
+    state
+        .engine_apply_failed
+        .store(result.is_err(), Ordering::SeqCst);
+    result
+}
 
+#[tauri::command]
+pub fn recover_config(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    config: AppConfig,
+) -> Result<ApplyResult, String> {
+    let _guard = state.apply_lock.lock().map_err(|e| e.to_string())?;
+    if !state.config_load_failed.load(Ordering::SeqCst) {
+        return Err("設定未處於復原狀態。".into());
+    }
+    if config.version > CURRENT_CONFIG_VERSION {
+        return Err("備份版本高於目前支援的版本。".into());
+    }
+    let result = apply_config_to_engine(&app, &state, &config, true);
+    state
+        .engine_apply_failed
+        .store(result.is_err(), Ordering::SeqCst);
+    if result.is_ok() {
+        state.config_load_failed.store(false, Ordering::SeqCst);
+    }
+    result
+}
+
+fn apply_config_to_engine(
+    app: &tauri::AppHandle,
+    state: &AppState,
+    config: &AppConfig,
+    recovering: bool,
+) -> Result<ApplyResult, String> {
     // 0. Validate enabled rules before writing any runtime or configuration files.
-    validate_enabled_binding_duplicates(&config)?;
+    validate_enabled_binding_duplicates(config)?;
 
     // 1. Pre-flight check: ensure AutoHotkey executable exists
-    let ahk_exe = autohotkey_exe_path(&app)?;
+    let ahk_exe = autohotkey_exe_path()?;
 
     // 2. Generate the script once and validate a staged engine + script pair.
     let revision = SystemTime::now()
@@ -428,20 +317,24 @@ pub fn apply_config(
         .map_err(|e| e.to_string())?
         .as_millis() as u64;
 
-    let source_engine_path = gesture_engine_template_path(&app)?;
-    let script_content = generate_ahk_script(&config, revision);
+    let source_engine_path = gesture_engine_template_path()?;
+    let script_content = generate_ahk_script(config, revision);
 
     stage_and_validate_script(&ahk_exe, &source_engine_path, &script_content, revision)?;
 
     // 3. Persist the configuration only after the staged pair validates.
-    let had_prev_config = config_file_path(&app)?.exists();
-    save_config(app.clone(), config.clone())?;
+    let had_prev_config = config_file_path(app)?.exists();
+    if !recovering {
+        write_config_file(app, config)?;
+    }
 
     // 4. Stop the active engine before swapping runtime files to avoid Windows file locks.
-    let runtime_dir = runtime_dir_path(&app)?;
+    let runtime_dir = runtime_dir_path(app)?;
     let script_path = runtime_dir.join(RUNTIME_SCRIPT_NAME);
-    if let Err(stop_error) = stop_active_engine(&state) {
-        let _ = restore_config_file(&app, had_prev_config);
+    if let Err(stop_error) = stop_active_engine(state) {
+        if !recovering {
+            let _ = restore_config_file(app, had_prev_config);
+        }
         return Err(stop_error);
     }
 
@@ -449,18 +342,20 @@ pub fn apply_config(
     if let Err(deploy_error) =
         deploy_runtime_pair(&runtime_dir, &source_engine_path, &script_content)
     {
-        let _ = restore_config_file(&app, had_prev_config);
-        let rollback = restore_runtime_pair(&runtime_dir).and_then(|restored| {
-            if !restored {
-                return Ok(false);
-            }
-            let process = start_engine(&ahk_exe, &runtime_dir, &script_path)?;
-            *state
-                .engine_process
-                .lock()
-                .map_err(|_| "無法記錄手勢引擎行程".to_string())? = Some(process);
-            Ok(true)
-        });
+        if !recovering {
+            let _ = restore_config_file(app, had_prev_config);
+        }
+        let rollback =
+            try_restart_previous_engine(&ahk_exe, &runtime_dir, &script_path).and_then(|process| {
+                let Some(process) = process else {
+                    return Ok(false);
+                };
+                *state
+                    .engine_process
+                    .lock()
+                    .map_err(|_| "無法記錄手勢引擎行程".to_string())? = Some(process);
+                Ok(true)
+            });
         let outcome = match rollback {
             Ok(true) => "已還原上一版設定與引擎並重新啟動。".to_string(),
             Ok(false) => "沒有可還原的上一版檔案。".to_string(),
@@ -472,13 +367,11 @@ pub fn apply_config(
     let engine_process = match start_engine(&ahk_exe, &runtime_dir, &script_path) {
         Ok(process) => process,
         Err(start_error) => {
-            let _ = restore_config_file(&app, had_prev_config);
-            let rollback = restore_runtime_pair(&runtime_dir).and_then(|restored| {
-                if !restored {
-                    return Err("沒有完整的上一版引擎可重新啟動".into());
-                }
-                start_engine(&ahk_exe, &runtime_dir, &script_path)
-            });
+            if !recovering {
+                let _ = restore_config_file(app, had_prev_config);
+            }
+            let rollback = try_restart_previous_engine(&ahk_exe, &runtime_dir, &script_path)
+                .and_then(|process| process.ok_or_else(|| "沒有完整的上一版引擎可重新啟動".into()));
             let outcome = match rollback {
                 Ok(process) => {
                     *state
@@ -497,6 +390,21 @@ pub fn apply_config(
         .engine_process
         .lock()
         .map_err(|_| "無法記錄新的手勢引擎行程".to_string())? = Some(engine_process);
+
+    // A recovery must leave the original file in place until the engine starts.
+    if recovering {
+        if let Err(write_error) = write_config_file(app, config) {
+            let rollback = stop_active_engine(state).and_then(|()| {
+                let previous = try_restart_previous_engine(&ahk_exe, &runtime_dir, &script_path)?;
+                *state.engine_process.lock().map_err(|e| e.to_string())? = previous;
+                Ok(())
+            });
+            return Err(match rollback {
+                Ok(()) => write_error,
+                Err(error) => format!("{write_error} 回滾失敗：{error}"),
+            });
+        }
+    }
 
     Ok(ApplyResult {
         success: true,
@@ -536,39 +444,39 @@ pub fn get_running_processes() -> Vec<ProcessItem> {
 }
 
 #[tauri::command]
-pub fn get_runtime_status(app: tauri::AppHandle, state: State<'_, AppState>) -> RuntimeStatus {
-    if let Err(e) = autohotkey_exe_path(&app) {
-        return RuntimeStatus {
-            state: "error".into(),
-            applied_revision: None,
-            msg: e,
-        };
-    }
-
-    let is_running = state
+pub fn get_runtime_status(state: State<'_, AppState>) -> RuntimeStatus {
+    let process_status = state
         .engine_process
         .lock()
-        .ok()
-        .and_then(|mut guard| {
-            guard
-                .as_mut()
-                .map(|child| child.try_wait().ok().flatten().is_none())
-        })
-        .unwrap_or(false);
+        .map(|mut guard| guard.as_mut().map(|process| process.try_wait()).transpose());
+    let engine_exited = match process_status {
+        Ok(Ok(Some(None))) => {
+            return if state.paused.load(Ordering::SeqCst) {
+                RuntimeStatus::Paused
+            } else {
+                RuntimeStatus::Running
+            };
+        }
+        Ok(Ok(status)) => status.is_some(),
+        _ => {
+            return RuntimeStatus::Error {
+                reason: RuntimeErrorReason::InspectionFailed,
+            }
+        }
+    };
 
-    if is_running {
-        RuntimeStatus {
-            state: "running".into(),
-            applied_revision: None,
-            msg: "AutoHotkey v2 手勢引擎運作中".into(),
-        }
+    let reason = if autohotkey_exe_path().is_err() {
+        RuntimeErrorReason::AutohotkeyMissing
+    } else if gesture_engine_template_path().is_err() {
+        RuntimeErrorReason::EngineTemplateMissing
+    } else if engine_exited {
+        RuntimeErrorReason::EngineExited
+    } else if state.engine_apply_failed.load(Ordering::SeqCst) {
+        RuntimeErrorReason::ApplyFailed
     } else {
-        RuntimeStatus {
-            state: "stopped".into(),
-            applied_revision: None,
-            msg: "AutoHotkey v2 手勢引擎尚未啟動".into(),
-        }
-    }
+        return RuntimeStatus::Stopped;
+    };
+    RuntimeStatus::Error { reason }
 }
 
 #[tauri::command]
@@ -615,6 +523,7 @@ pub fn set_engine_paused(
 
 #[tauri::command]
 pub async fn export_config_dialog(
+    app: tauri::AppHandle,
     content: String,
     default_file_name: String,
 ) -> Result<Option<String>, String> {
@@ -625,6 +534,9 @@ pub async fn export_config_dialog(
         .await;
 
     if let Some(handle) = file {
+        let state = app.state::<AppState>();
+        let _guard = state.apply_lock.lock().map_err(|e| e.to_string())?;
+        require_writable_config(&app, &state)?;
         let path = handle.path().to_path_buf();
         fs::write(&path, content).map_err(|e| e.to_string())?;
         Ok(Some(path.to_string_lossy().to_string()))
@@ -666,14 +578,34 @@ mod tests {
         assert!(super::validate_enabled_binding_duplicates(&config).is_err());
     }
     use super::{
-        deploy_runtime_pair, portable_data_dir_for_executable, replace_file, restore_runtime_pair,
-        stage_and_validate_script, validate_enabled_binding_duplicates, validate_imported_config,
+        portable_data_dir_for_executable, validate_enabled_binding_duplicates,
+        validate_imported_config,
     };
     use crate::config::{default_app_config, CURRENT_CONFIG_VERSION};
     use std::{
         env, fs,
         time::{SystemTime, UNIX_EPOCH},
     };
+
+    #[test]
+    fn reports_invalid_config_with_its_path_and_preserves_the_file() {
+        let timestamp = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let path = env::temp_dir().join(format!("conductor-config-test-{timestamp}.json"));
+        assert_eq!(
+            super::read_config_file(&path).unwrap().version,
+            CURRENT_CONFIG_VERSION
+        );
+        let original = b"{ broken json";
+        fs::write(&path, original).unwrap();
+        let error = super::read_config_file(&path).unwrap_err();
+        assert_eq!(error.kind, super::ConfigLoadErrorKind::Parse);
+        assert_eq!(error.path.as_deref(), Some(path.as_path()));
+        assert_eq!(fs::read(&path).unwrap(), original);
+        fs::remove_file(path).unwrap();
+    }
 
     #[test]
     fn portable_marker_places_data_next_to_the_executable() {
@@ -693,171 +625,6 @@ mod tests {
         );
 
         fs::remove_dir_all(root).expect("test directory should be removed");
-    }
-
-    #[test]
-    fn staging_directory_is_removed_when_validation_cannot_start() {
-        let revision = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .expect("system clock should be after Unix epoch")
-            .as_nanos() as u64;
-        let engine_path = env::temp_dir().join(format!("conductor-staging-engine-{revision}.ahk"));
-        fs::write(&engine_path, "; engine stub").expect("engine stub should be written");
-        let missing_exe = env::temp_dir().join(format!("conductor-missing-ahk-{revision}.exe"));
-
-        let result =
-            stage_and_validate_script(&missing_exe, &engine_path, "; script stub", revision);
-
-        assert!(result.is_err());
-        assert!(!env::temp_dir()
-            .join(format!("conductor-apply-{}-{revision}", std::process::id()))
-            .exists());
-        fs::remove_file(engine_path).expect("engine stub should be removed");
-    }
-
-    #[test]
-    fn replace_file_overwrites_an_existing_target() {
-        let revision = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .expect("system clock should be after Unix epoch")
-            .as_nanos();
-        let dir = env::temp_dir().join(format!("conductor-replace-test-{revision}"));
-        fs::create_dir_all(&dir).expect("test directory should be created");
-        let prepared = dir.join("prepared.txt");
-        let target = dir.join("target.txt");
-        fs::write(&prepared, "new").expect("prepared file should be written");
-        fs::write(&target, "old").expect("target file should be written");
-
-        replace_file(&prepared, &target).expect("replace should succeed");
-
-        assert_eq!(fs::read_to_string(&target).unwrap(), "new");
-        assert!(!prepared.exists());
-        fs::remove_dir_all(dir).expect("test directory should be removed");
-    }
-
-    #[test]
-    fn deploy_keeps_backups_and_restore_brings_the_previous_pair_back() {
-        let revision = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .expect("system clock should be after Unix epoch")
-            .as_nanos();
-        let dir = env::temp_dir().join(format!("conductor-deploy-test-{revision}"));
-        let runtime = dir.join("runtime");
-        fs::create_dir_all(&runtime).expect("runtime directory should be created");
-        let source_engine = dir.join("source-engine.ahk");
-        fs::write(&source_engine, "new-engine").expect("source engine should be written");
-        fs::write(runtime.join("GestureEngine.ahk"), "old-engine")
-            .expect("old engine should be written");
-        fs::write(runtime.join("ActiveGestures.ahk"), "old-script")
-            .expect("old script should be written");
-
-        deploy_runtime_pair(&runtime, &source_engine, "new-script").expect("deploy should succeed");
-
-        assert_eq!(
-            fs::read_to_string(runtime.join("GestureEngine.ahk")).unwrap(),
-            "new-engine"
-        );
-        assert_eq!(
-            fs::read_to_string(runtime.join("ActiveGestures.ahk")).unwrap(),
-            "new-script"
-        );
-        assert!(runtime.join("GestureEngine.ahk.bak").exists());
-        assert!(runtime.join("ActiveGestures.ahk.bak").exists());
-
-        assert!(restore_runtime_pair(&runtime).expect("restore should succeed"));
-
-        assert_eq!(
-            fs::read_to_string(runtime.join("GestureEngine.ahk")).unwrap(),
-            "old-engine"
-        );
-        assert_eq!(
-            fs::read_to_string(runtime.join("ActiveGestures.ahk")).unwrap(),
-            "old-script"
-        );
-        fs::remove_dir_all(dir).expect("test directory should be removed");
-    }
-
-    #[test]
-    fn restore_reports_when_no_previous_pair_exists() {
-        let revision = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .expect("system clock should be after Unix epoch")
-            .as_nanos();
-        let dir = env::temp_dir().join(format!("conductor-restore-test-{revision}"));
-        fs::create_dir_all(&dir).expect("test directory should be created");
-
-        assert!(!restore_runtime_pair(&dir).expect("restore should succeed"));
-
-        fs::remove_dir_all(dir).expect("test directory should be removed");
-    }
-
-    #[test]
-    fn restore_rejects_incomplete_backup_before_changing_live_files() {
-        let dir = env::temp_dir().join(format!(
-            "conductor-incomplete-{}",
-            SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .unwrap()
-                .as_nanos()
-        ));
-        fs::create_dir_all(&dir).unwrap();
-        fs::write(dir.join("rollback.json"), "[true,true]").unwrap();
-        fs::write(dir.join("GestureEngine.ahk.bak"), "old-engine").unwrap();
-        fs::write(dir.join("GestureEngine.ahk"), "live-engine").unwrap();
-        assert!(restore_runtime_pair(&dir).is_err());
-        assert_eq!(
-            fs::read_to_string(dir.join("GestureEngine.ahk")).unwrap(),
-            "live-engine"
-        );
-        fs::remove_dir_all(dir).unwrap();
-    }
-
-    #[test]
-    fn failed_backup_does_not_deploy_or_restore_stale_files() {
-        let dir = env::temp_dir().join(format!(
-            "conductor-backup-fail-{}",
-            SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .unwrap()
-                .as_nanos()
-        ));
-        fs::create_dir_all(&dir).unwrap();
-        fs::write(dir.join("GestureEngine.ahk"), "live-engine").unwrap();
-        fs::write(dir.join("ActiveGestures.ahk"), "live-script").unwrap();
-        fs::write(dir.join("rollback.json"), "[true,true]").unwrap();
-        fs::create_dir(dir.join("ActiveGestures.ahk.bak")).unwrap();
-        let source = dir.join("source.ahk");
-        fs::write(&source, "new-engine").unwrap();
-        assert!(deploy_runtime_pair(&dir, &source, "new-script").is_err());
-        assert!(!restore_runtime_pair(&dir).unwrap());
-        assert_eq!(
-            fs::read_to_string(dir.join("GestureEngine.ahk")).unwrap(),
-            "live-engine"
-        );
-        assert_eq!(
-            fs::read_to_string(dir.join("ActiveGestures.ahk")).unwrap(),
-            "live-script"
-        );
-        fs::remove_dir_all(dir).unwrap();
-    }
-
-    #[test]
-    fn first_deployment_rollback_removes_new_files_without_claiming_previous_engine() {
-        let dir = env::temp_dir().join(format!(
-            "conductor-first-{}",
-            SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .unwrap()
-                .as_nanos()
-        ));
-        fs::create_dir_all(&dir).unwrap();
-        let source = dir.join("source.ahk");
-        fs::write(&source, "new-engine").unwrap();
-        deploy_runtime_pair(&dir, &source, "new-script").unwrap();
-        assert!(!restore_runtime_pair(&dir).unwrap());
-        assert!(!dir.join("GestureEngine.ahk").exists());
-        assert!(!dir.join("ActiveGestures.ahk").exists());
-        fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

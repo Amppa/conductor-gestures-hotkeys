@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { makeStyles, tokens } from "@fluentui/react-components";
+import { Button, Spinner, makeStyles, tokens } from "@fluentui/react-components";
 import { useTranslation } from "react-i18next";
 import { Sidebar, NavTabId } from "./Sidebar";
 import { ApplyBar } from "./ApplyBar";
@@ -9,14 +9,19 @@ import { GesturesView } from "../features/gestures/GesturesView";
 import { HotkeysView } from "../features/hotkeys/HotkeysView";
 import { CommandsView } from "../features/commands/CommandsView";
 import { SettingsView } from "../features/settings/SettingsView";
+import { BackupSection } from "../features/settings/BackupView";
 import { DEFAULT_CONFIG } from "../domain/defaults";
 import { AppConfig, Target, Gesture, Action } from "../domain/types";
 import { isKeyboardTemplate, isScreenTemplate, getTriggerCategory } from "../domain/triggerTypes";
 import { migrateConfig } from "../domain/configNormalization";
 import {
   applyConfig,
+  type ConfigLoadError,
+  type RuntimeStatus,
   loadConfig,
+  recoverConfig,
   readAutostartEnabled,
+  readRuntimeStatus,
   writeAutostartEnabled,
 } from "./configService";
 
@@ -36,6 +41,16 @@ const useStyles = makeStyles({
     height: "100%",
     backgroundColor: tokens.colorNeutralBackground1,
     overflow: "hidden",
+  },
+  recovery: {
+    padding: "24px",
+    overflowWrap: "anywhere",
+  },
+  recoveryActions: {
+    display: "flex",
+    alignItems: "flex-start",
+    flexWrap: "wrap",
+    gap: "8px",
   },
   content: {
     flex: 1,
@@ -59,7 +74,11 @@ export const App: React.FC = () => {
   const [savedConfig, setSavedConfig] = useState<AppConfig>(DEFAULT_CONFIG);
   const [autostartEnabled, setAutostartEnabled] = useState(false);
   const [isApplying, setIsApplying] = useState(false);
+  const [runtimeStatus, setRuntimeStatus] = useState<RuntimeStatus | null>(null);
   const [applyError, setApplyError] = useState<string | null>(null);
+  const [startup, setStartup] = useState<
+    { state: "loading" | "ready" } | { state: "failed"; error: ConfigLoadError }
+  >({ state: "loading" });
 
   const isDirty = useMemo(
     () => JSON.stringify(config) !== JSON.stringify(savedConfig),
@@ -68,11 +87,26 @@ export const App: React.FC = () => {
 
   const configRef = useRef(config);
   const applySeqRef = useRef(0);
+  const statusSeqRef = useRef(0);
   const initStartedRef = useRef(false);
 
   useEffect(() => {
     configRef.current = config;
   }, [config]);
+
+  const refreshRuntimeStatus = useCallback(async () => {
+    const request = ++statusSeqRef.current;
+    const status = await readRuntimeStatus();
+    if (request === statusSeqRef.current) setRuntimeStatus(status);
+  }, []);
+
+  useEffect(() => {
+    if (startup.state !== "ready") return;
+    void refreshRuntimeStatus();
+    const onFocus = () => void refreshRuntimeStatus();
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
+  }, [refreshRuntimeStatus, startup.state]);
 
   const runApply = useCallback(async (target: AppConfig) => {
     const applyId = ++applySeqRef.current;
@@ -98,39 +132,61 @@ export const App: React.FC = () => {
     } finally {
       if (applyId === applySeqRef.current) {
         setIsApplying(false);
+        void refreshRuntimeStatus();
       }
     }
-  }, [t]);
+  }, [refreshRuntimeStatus, t]);
 
-  useEffect(() => {
-    const initApp = async () => {
-      if (initStartedRef.current) {
-        return;
-      }
-      initStartedRef.current = true;
+  const loadAutostart = useCallback(async () => {
+    const autostart = await readAutostartEnabled();
+    if (autostart !== null) {
+      setAutostartEnabled(autostart);
+    }
+  }, []);
 
-      const loaded = await loadConfig();
-      if (!loaded) {
-        return;
-      }
-
-      const activeConfig = migrateConfig(loaded);
+  const initialize = useCallback(async () => {
+    setStartup({ state: "loading" });
+    const result = await loadConfig();
+    if (result.state === "failed") {
+      setStartup(result);
+      return;
+    }
+    if (result.state === "loaded") {
+      const activeConfig = migrateConfig(result.config);
       setConfig(activeConfig);
       setSavedConfig(activeConfig);
       if (activeConfig.language) {
-        i18n.changeLanguage(activeConfig.language);
+        void i18n.changeLanguage(activeConfig.language);
       }
-
       await runApply(activeConfig);
+      void loadAutostart();
+    }
+    setStartup({ state: "ready" });
+  }, [i18n, loadAutostart, runApply]);
 
-      const autostart = await readAutostartEnabled();
-      if (autostart !== null) {
-        setAutostartEnabled(autostart);
+  useEffect(() => {
+    if (initStartedRef.current) return;
+    initStartedRef.current = true;
+    void initialize();
+  }, [initialize]);
+
+  const handleRecoverConfig = async (backup: AppConfig) => {
+    setIsApplying(true);
+    try {
+      const result = await recoverConfig(backup);
+      if (!result.success) throw result.msg;
+      setConfig(backup);
+      setSavedConfig(backup);
+      setApplyError(null);
+      if (backup.language) {
+        void i18n.changeLanguage(backup.language);
       }
-    };
-
-    void initApp();
-  }, [i18n, runApply]);
+      setStartup({ state: "ready" });
+      void loadAutostart();
+    } finally {
+      setIsApplying(false);
+    }
+  };
 
   const handleToggleAutostart = async (enabled: boolean) => {
     setAutostartEnabled(enabled);
@@ -216,6 +272,32 @@ export const App: React.FC = () => {
     setConfig((previous) => ({ ...previous, actionTemplates: actions }));
   };
 
+  if (startup.state === "loading") {
+    return <Spinner className={styles.recovery} label={t("app.loadingSettings")} />;
+  }
+
+  if (startup.state === "failed") {
+    const { kind, path, detail } = startup.error;
+    const message = kind === "parse" ? t("app.invalidSettings") : t("app.unreadableSettings");
+    return (
+      <main className={styles.recovery}>
+        <div role="alert">
+          <h1>{t("app.settingsLoadFailed")}</h1>
+          <p>{message}</p>
+          {path && <p><code>{path}</code></p>}
+          {detail && <p>{detail}</p>}
+        </div>
+        <div className={styles.recoveryActions}>
+          <Button appearance="primary" disabled={isApplying} onClick={() => void initialize()}>
+            {t("app.reloadSettings")}
+          </Button>
+          <BackupSection onRecoverConfig={handleRecoverConfig} recovering={isApplying} />
+          {isApplying && <Spinner label={t("applyBar.applying")} />}
+        </div>
+      </main>
+    );
+  }
+
   return (
     <div className={styles.root}>
       <Sidebar selectedTab={selectedTab} onTabSelect={setSelectedTab} />
@@ -279,6 +361,7 @@ export const App: React.FC = () => {
             <SettingsView
               config={config}
               autostartEnabled={autostartEnabled}
+              runtimeStatus={runtimeStatus}
               onUpdateConfig={setConfig}
               onToggleAutostart={handleToggleAutostart}
             />

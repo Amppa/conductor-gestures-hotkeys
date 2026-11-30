@@ -1,9 +1,9 @@
 # Conductor Portable
 
-Run `Conductor.exe` directly after extracting this folder. No installation or PowerShell session is required.
+Extract the ZIP and run Conductor.exe from the Conductor folder. The package includes AutoHotkey v2 and uses the Windows WebView2 Runtime.
 
-The `data` directory stores `config.json` and the generated runtime scripts. Keep it beside `Conductor.exe` when moving or backing up the application.
+On first launch, Conductor creates data/config.json and generates data/runtime/ActiveGestures.ahk. Use Apply after changing settings to update the running gesture engine.
 
-On first launch, Conductor creates the default configuration and generates `data/runtime/ActiveGestures.ahk`. Use Apply after changing settings to update the running gesture engine.
+To upgrade, exit Conductor from the system tray, then extract the new ZIP over the existing Conductor folder. Keep the data folder beside Conductor.exe to preserve your settings.
 
-Do not remove `portable.flag` or the `resources` directory. They allow Conductor to use the local data directory and bundled AutoHotkey runtime.
+Keep portable.flag and resources beside Conductor.exe.

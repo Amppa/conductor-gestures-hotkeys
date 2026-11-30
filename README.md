@@ -56,28 +56,16 @@ conductor-gestures-hotkeys/
 
 ---
 
-## 開發與執行
+## 下載與使用
 
-### 1. 安裝相依套件
-```bash
-npm install
-```
+正式發行物為 Windows x64 免安裝 ZIP，檔名為 **Conductor-v<版本>-windows-x64-portable.zip**。
 
-### 2. 啟動前端開發預覽
-```bash
-npm run dev
-```
+1. 將 ZIP 解壓縮至可寫入的位置。
+2. 開啟解壓後的 Conductor 資料夾並執行 Conductor.exe。
+3. 升級前先從系統匣結束 Conductor。將新版解壓至同一個上層目錄並覆蓋同名檔案，保留 Conductor/data 內的個人設定。
 
-### 3. 啟動 Tauri 2 完整桌面應用
-```bash
-npm run tauri:dev
-```
-
-### 4. 編譯與建構發行包
-```bash
-npm run build
-npm run tauri:build
-```
+ZIP 隨附 AutoHotkey v2，介面由 Windows 的 WebView2 Runtime 提供。
+開發、打包與自用更新流程見 [DEVELOPMENT.md](DEVELOPMENT.md)。
 
 ---
 

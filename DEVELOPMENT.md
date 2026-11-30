@@ -32,32 +32,40 @@ npm run check:rust                                 # Gate 5: Rust compilation ch
 npm run dev                                        # UI-only fast dev (Vite HMR)
 npm run tauri:dev                                  # Full desktop dev
 ```
-## 建置免安裝版
+## 建置 Windows x64 免安裝版
 
-日常更新固定位置的免安裝版時，在專案根目錄執行：
-
-```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts/rebuild-portable.ps1
-```
-
-腳本會關閉該份 Conductor 與其 AHK，引擎建置與打包完成後會從
-`release\Conductor-portable\Conductor.exe` 啟動新版。原有 `data` 會沿用，
-舊版資料夾保留在 `release\previous-*`，ZIP 以乾淨設定打包。
-
-加上 `-EnableStartup` 可建立目前使用者的 Windows 登入啟動捷徑。
-加上 `-ConfigPath "D:\backup\config.json"` 可指定要帶入新版的設定檔。
-加上 `-EngineOnly` 可在只修改 `engine/GestureEngine.ahk` 時跳過前端與 Rust 建置，直接更新引擎並重啟。
-
-在專案根目錄執行以下指令，即可使用目前的程式碼和版本建置 `release\Conductor-portable.zip`。
+在具備 Windows x64 開發工具鏈的環境，先執行 npm ci 安裝相依套件。正式 ZIP 從乾淨的暫存目錄組裝，不讀取自用資料夾。
 
 ```powershell
 npm run package:portable
 ```
 
-如果 `src-tauri\target\release\conductor.exe` 已經建好，可直接打包。
+預設會編譯 Tauri release 執行檔，再將 ZIP 寫入 release/artifacts。檔名為 Conductor-v<版本>-windows-x64-portable.zip，版本取自 package.json。需要重打同版本時，舊 ZIP 會在新 ZIP 完成後才替換。若已用相同版本完成編譯，可略過重編。
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts/package-portable.ps1
+npm run package:portable -- -SkipBuild
 ```
 
-若 `release\Conductor-portable` 或同名 ZIP 已存在，請先移動或重新命名舊產物。已使用過的免安裝版可保留資料夾內的 `data` 設定。
+ZIP 最外層固定為 Conductor。解壓後在沒有專案原始碼與獨立 AutoHotkey 安裝的 Windows 環境啟動，確認使用 resources 內的引擎。再確認套用設定與覆蓋升級能保留 data。
+
+## 開發者自用更新
+
+以下指令會更新固定位置 release/Conductor-portable 的自用副本，保留原有 data。新版程式和隨附引擎成功啟動後，腳本會清除本次的暫存資料夾。啟動失敗時會還原上一份副本。
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/rebuild-portable.ps1
+```
+
+- -EngineOnly 只更新 AHK 引擎並重啟，適合修改 engine/GestureEngine.ahk 時使用。
+- -ConfigPath 可指定要在這次更新後使用的 config.json。
+- -EnableStartup 為固定自用路徑建立目前使用者的 Windows 登入啟動捷徑。
+
+## 發版
+
+在乾淨的專用分支上執行版本升級、驗證、打包及建立本機版本 commit 和 tag。
+
+```powershell
+npm run release -- -Version 0.1.7
+```
+
+發版只會將 ZIP 寫入 release/artifacts。分享或上傳前，先完成解壓與啟動驗收。
