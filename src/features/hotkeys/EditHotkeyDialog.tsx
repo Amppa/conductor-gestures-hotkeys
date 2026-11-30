@@ -109,13 +109,12 @@ export const EditHotkeyDialog: React.FC<EditHotkeyDialogProps> = ({
           </DialogTitle>
           <DialogContent className={styles.content}>
             <Field
-              label={t("hotkeys.keyLabel")}
               hint={duplicate ? t("hotkeys.duplicate") : t("hotkeys.captureHint")}
               validationState={duplicate ? "error" : "none"}
-              required
             >
               <Input
                 ref={captureInputRef}
+                aria-label={t("hotkeys.tableKey")}
                 className={styles.captureInput}
                 value={formatHotkeyTrigger(trigger)}
                 readOnly

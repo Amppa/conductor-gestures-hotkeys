@@ -142,9 +142,8 @@
   "hotkeys": {
     "description": "Create keyboard trigger templates that Rules copy by value. Editing a template does not change existing Rules, and unused templates do not intercept input.",
     "tableKey": "Key",
-    "keyLabel": "Key",
     "capturePlaceholder": "Focus and press a key",
-    "captureHint": "Press one key or key combination; double-tap Ctrl / Shift / Alt / Esc / F1-F12 to capture a double-tap trigger.",
+    "captureHint": "Press one key or key combination; Ctrl / Shift / Alt / Esc / F1-F12 support double-tap.",
     "duplicate": "A hotkey trigger template already uses this key.",
     "empty": "No hotkey trigger templates",
     "editTip": "Click to edit the hotkey trigger template",

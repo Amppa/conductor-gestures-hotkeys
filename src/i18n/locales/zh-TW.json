@@ -142,9 +142,8 @@
   "hotkeys": {
     "description": "設定自訂熱鍵。因為 Windows 系統限制，部分按鍵（如 Win、Alt）有時可能無法成功攔截，若需要更穩定的換鍵，推薦使用微軟官方的 PowerToys。",
     "tableKey": "按鍵",
-    "keyLabel": "按鍵",
     "capturePlaceholder": "點擊後按下按鍵",
-    "captureHint": "按下單一按鍵或組合鍵；連按兩下 Ctrl／Shift／Alt／Esc／F1–F12 可設為連擊觸發。",
+    "captureHint": "按下單一按鍵或組合鍵；Ctrl／Shift／Alt／Esc／F1–F12 支援雙擊。",
     "duplicate": "這個按鍵已經有鍵盤觸發範本。",
     "empty": "尚未建立鍵盤觸發範本",
     "editTip": "點擊以編輯鍵盤觸發範本",
