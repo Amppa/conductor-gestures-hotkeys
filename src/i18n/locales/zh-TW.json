@@ -101,7 +101,8 @@
   "screenEditor": {
     "corners": "螢幕角落",
     "edges": "螢幕邊緣",
-    "halves": "螢幕半邊緣"
+    "halves": "螢幕半邊緣",
+    "unselected": "尚未選擇"
   },
   "screenLabels": {
     "EdgeTopLeftHalf": "上側左半",

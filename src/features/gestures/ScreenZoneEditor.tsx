@@ -42,7 +42,7 @@ const useStyles = makeStyles({
   content: { display: "flex", alignItems: "center", justifyContent: "center", gap: "32px" },
   zone: {
     fill: tokens.colorNeutralBackground4, stroke: tokens.colorNeutralStroke1, strokeWidth: 1,
-    cursor: "pointer", ":hover": { fill: tokens.colorBrandBackground2Hover },
+    cursor: "pointer", outlineStyle: "none", ":hover": { fill: tokens.colorBrandBackground2Hover },
     ":focus-visible": { stroke: tokens.colorBrandStroke1, strokeWidth: 3, outlineStyle: "none" },
   },
   activeZone: { fill: tokens.colorBrandBackground, stroke: tokens.colorBrandStroke1 },
@@ -59,7 +59,13 @@ export function ScreenZoneEditor({ trigger, steps, onChange }: ScreenZoneEditorP
   const { t } = useTranslation();
   const styles = useStyles();
   const radioName = useId();
-  const activeMode: Mode = trigger.startsWith("Corner") ? "corners" : trigger.endsWith("Half") ? "halves" : "edges";
+  const activeMode: Mode | null = !trigger
+    ? null
+    : trigger.startsWith("Corner")
+      ? "corners"
+      : trigger.endsWith("Half")
+        ? "halves"
+        : "edges";
   const select = (mode: Mode, zone?: Zone, wheel = steps[0] === "WD" ? "WD" : "WU") => {
     onChange(zone ?? (activeMode === mode ? trigger : ZONES[mode][0].key), mode === "corners" ? [] : [wheel]);
   };

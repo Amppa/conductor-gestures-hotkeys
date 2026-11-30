@@ -101,7 +101,8 @@
   "screenEditor": {
     "corners": "Screen corners",
     "edges": "Screen edges",
-    "halves": "Half screen edges"
+    "halves": "Half screen edges",
+    "unselected": "Not selected yet"
   },
   "screenLabels": {
     "EdgeTopLeftHalf": "Edge T-L",
