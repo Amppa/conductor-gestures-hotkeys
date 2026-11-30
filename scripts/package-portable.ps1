@@ -1,45 +1,44 @@
+#Requires -Version 5.1
 [CmdletBinding()]
-param(
-    [string]$OutputDirectory
-)
+param([switch]$SkipBuild)
 
 $ErrorActionPreference = "Stop"
+. (Join-Path $PSScriptRoot "portable-layout.ps1")
 
-$projectRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
-if ([string]::IsNullOrEmpty($OutputDirectory)) {
-    $OutputDirectory = Join-Path $projectRoot "release\Conductor-portable"
+$projectRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot "..")).Path
+$version = (Get-Content -LiteralPath (Join-Path $projectRoot "package.json") -Raw | ConvertFrom-Json).version
+if ($version -notmatch '^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$') {
+    throw "Invalid version in package.json: $version"
 }
+if (-not $SkipBuild) { Build-PortableExecutable $projectRoot }
 
-$releaseExecutable = Join-Path $projectRoot "src-tauri\target\release\conductor.exe"
-$autoHotkeySource = Join-Path $projectRoot "vendor\autohotkey"
-$engineSource = Join-Path $projectRoot "engine\GestureEngine.ahk"
-$readmeSource = Join-Path $projectRoot "docs\PORTABLE.md"
-$zipPath = "$OutputDirectory.zip"
+$release = New-Item -ItemType Directory -Path (Join-Path $projectRoot "release") -Force
+if ($release.Attributes.HasFlag([IO.FileAttributes]::ReparsePoint)) {
+    throw "The release directory must be a regular directory."
+}
+$artifacts = New-Item -ItemType Directory -Path (Join-Path $release.FullName "artifacts") -Force
+if ($artifacts.Attributes.HasFlag([IO.FileAttributes]::ReparsePoint)) {
+    throw "The artifact directory must be a regular directory."
+}
+$archive = Join-Path $artifacts.FullName "Conductor-v$version-windows-x64-portable.zip"
+$stage = Join-Path $artifacts.FullName ("staging-" + [guid]::NewGuid().ToString("N"))
+$layout = Join-Path $stage "Conductor"
+$stagedArchive = Join-Path $stage "Conductor.zip"
 
-foreach ($path in @($releaseExecutable, $autoHotkeySource, $engineSource, $readmeSource)) {
-    if (-not (Test-Path -LiteralPath $path)) {
-        throw "Required portable package input is missing: $path"
+try {
+    New-PortableLayout $projectRoot $layout
+    Compress-Archive -LiteralPath $layout -DestinationPath $stagedArchive
+    if (Test-Path -LiteralPath $archive) {
+        $existing = Get-Item -LiteralPath $archive -Force
+        if ($existing.PSIsContainer -or $existing.Attributes.HasFlag([IO.FileAttributes]::ReparsePoint)) {
+            throw "The existing artifact must be a regular file: $archive"
+        }
+        [IO.File]::Replace($stagedArchive, $archive, (Join-Path $stage "previous.zip"))
+    } else {
+        [IO.File]::Move($stagedArchive, $archive)
     }
+} finally {
+    Remove-PortableScratchDirectory $stage $artifacts.FullName '^staging-[0-9a-f]{32}$'
 }
 
-if (Test-Path -LiteralPath $OutputDirectory) {
-    throw "Portable output directory already exists: $OutputDirectory"
-}
-if (Test-Path -LiteralPath $zipPath) {
-    throw "Portable archive already exists: $zipPath"
-}
-
-New-Item -ItemType Directory -Path $OutputDirectory | Out-Null
-New-Item -ItemType Directory -Path (Join-Path $OutputDirectory "resources\vendor\autohotkey") -Force | Out-Null
-New-Item -ItemType Directory -Path (Join-Path $OutputDirectory "resources\engine") -Force | Out-Null
-New-Item -ItemType Directory -Path (Join-Path $OutputDirectory "data\runtime") -Force | Out-Null
-New-Item -ItemType File -Path (Join-Path $OutputDirectory "portable.flag") | Out-Null
-
-Copy-Item -LiteralPath $releaseExecutable -Destination (Join-Path $OutputDirectory "Conductor.exe")
-Copy-Item -LiteralPath (Join-Path $autoHotkeySource "AutoHotkey64.exe") -Destination (Join-Path $OutputDirectory "resources\vendor\autohotkey\AutoHotkey64.exe")
-Copy-Item -LiteralPath (Join-Path $autoHotkeySource "license.txt") -Destination (Join-Path $OutputDirectory "resources\vendor\autohotkey\license.txt")
-Copy-Item -LiteralPath $engineSource -Destination (Join-Path $OutputDirectory "resources\engine\GestureEngine.ahk")
-Copy-Item -LiteralPath $readmeSource -Destination (Join-Path $OutputDirectory "README.md")
-
-Compress-Archive -Path $OutputDirectory -DestinationPath $zipPath
-Write-Output "Created portable package: $zipPath"
+Write-Output "Created portable package: $archive"

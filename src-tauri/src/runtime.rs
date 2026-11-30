@@ -6,7 +6,6 @@ use std::{
     process::{Child, Command},
     time::Duration,
 };
-use tauri::Manager;
 
 use crate::AppState;
 
@@ -18,37 +17,47 @@ pub(crate) fn hide_console_window(cmd: &mut Command) {
     cmd.creation_flags(CREATE_NO_WINDOW);
 }
 
-pub(crate) fn autohotkey_exe_path(app: &tauri::AppHandle) -> Result<PathBuf, String> {
-    let dev_path =
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../vendor/autohotkey/AutoHotkey64.exe");
-    if dev_path.exists() {
-        return Ok(dev_path);
-    }
-    let release_path = app
-        .path()
-        .resource_dir()
-        .map_err(|e| e.to_string())?
-        .join("vendor/autohotkey/AutoHotkey64.exe");
-    if release_path.exists() {
-        return Ok(release_path);
-    }
-    Err("隨附的 AutoHotkey64.exe 不存在".into())
+#[cfg(any(not(debug_assertions), test))]
+fn packaged_resource_root(executable: &Path) -> Result<PathBuf, String> {
+    executable
+        .parent()
+        .map(|dir| dir.join("resources"))
+        .ok_or_else(|| "無法取得 Conductor 執行檔所在目錄".to_string())
 }
 
-pub(crate) fn gesture_engine_template_path(app: &tauri::AppHandle) -> Result<PathBuf, String> {
-    let dev_path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../engine/GestureEngine.ahk");
-    if dev_path.exists() {
-        return Ok(dev_path);
+#[cfg(debug_assertions)]
+fn resource_root() -> Result<PathBuf, String> {
+    Ok(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(".."))
+}
+
+#[cfg(not(debug_assertions))]
+fn resource_root() -> Result<PathBuf, String> {
+    let executable = env::current_exe().map_err(|e| e.to_string())?;
+    packaged_resource_root(&executable)
+}
+
+fn resource_path(root: &Path, relative_path: &str, missing: &str) -> Result<PathBuf, String> {
+    let path = root.join(relative_path);
+    if path.is_file() {
+        return Ok(path);
     }
-    let release_path = app
-        .path()
-        .resource_dir()
-        .map_err(|e| e.to_string())?
-        .join("engine/GestureEngine.ahk");
-    if release_path.exists() {
-        return Ok(release_path);
-    }
-    Err("隨附的 GestureEngine.ahk 不存在".into())
+    Err(missing.into())
+}
+
+pub(crate) fn autohotkey_exe_path() -> Result<PathBuf, String> {
+    resource_path(
+        &resource_root()?,
+        "vendor/autohotkey/AutoHotkey64.exe",
+        "隨附的 AutoHotkey64.exe 不存在",
+    )
+}
+
+pub(crate) fn gesture_engine_template_path() -> Result<PathBuf, String> {
+    resource_path(
+        &resource_root()?,
+        "engine/GestureEngine.ahk",
+        "隨附的 GestureEngine.ahk 不存在",
+    )
 }
 
 pub(crate) fn stop_active_engine(state: &AppState) -> Result<(), String> {
@@ -241,6 +250,61 @@ pub(crate) fn stage_and_validate_script(
 mod tests {
     use super::*;
     use std::time::{SystemTime, UNIX_EPOCH};
+
+    #[test]
+    fn packaged_resources_resolve_only_inside_resources_beside_the_executable() {
+        let timestamp = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let portable = env::temp_dir().join(format!("conductor-resources-{timestamp}"));
+        let root = packaged_resource_root(&portable.join("Conductor.exe")).unwrap();
+        assert_eq!(root, portable.join("resources"));
+
+        for relative in [
+            "vendor/autohotkey/AutoHotkey64.exe",
+            "engine/GestureEngine.ahk",
+        ] {
+            let wrong_path = portable.join(relative);
+            fs::create_dir_all(wrong_path.parent().unwrap()).unwrap();
+            fs::write(wrong_path, "").unwrap();
+            assert_eq!(
+                resource_path(&root, relative, "missing"),
+                Err("missing".into())
+            );
+
+            let bundled = root.join(relative);
+            fs::create_dir_all(bundled.parent().unwrap()).unwrap();
+            fs::write(&bundled, "").unwrap();
+            assert_eq!(resource_path(&root, relative, "missing"), Ok(bundled));
+        }
+
+        fs::remove_dir_all(portable).unwrap();
+    }
+
+    #[cfg(debug_assertions)]
+    #[test]
+    fn debug_resource_paths_use_the_repository() {
+        let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        assert_eq!(
+            autohotkey_exe_path().unwrap(),
+            source.join("vendor/autohotkey/AutoHotkey64.exe")
+        );
+        assert_eq!(
+            gesture_engine_template_path().unwrap(),
+            source.join("engine/GestureEngine.ahk")
+        );
+    }
+
+    #[cfg(not(debug_assertions))]
+    #[test]
+    fn release_resource_root_uses_the_running_executable() {
+        let executable = env::current_exe().unwrap();
+        assert_eq!(
+            resource_root().unwrap(),
+            executable.parent().unwrap().join("resources")
+        );
+    }
 
     #[test]
     fn staging_directory_is_removed_when_validation_cannot_start() {

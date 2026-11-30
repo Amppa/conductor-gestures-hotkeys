@@ -209,7 +209,7 @@ pub fn apply_config(
     validate_enabled_binding_duplicates(&config)?;
 
     // 1. Pre-flight check: ensure AutoHotkey executable exists
-    let ahk_exe = autohotkey_exe_path(&app)?;
+    let ahk_exe = autohotkey_exe_path()?;
 
     // 2. Generate the script once and validate a staged engine + script pair.
     let revision = SystemTime::now()
@@ -217,7 +217,7 @@ pub fn apply_config(
         .map_err(|e| e.to_string())?
         .as_millis() as u64;
 
-    let source_engine_path = gesture_engine_template_path(&app)?;
+    let source_engine_path = gesture_engine_template_path()?;
     let script_content = generate_ahk_script(&config, revision);
 
     stage_and_validate_script(&ahk_exe, &source_engine_path, &script_content, revision)?;
@@ -321,8 +321,8 @@ pub fn get_running_processes() -> Vec<ProcessItem> {
 }
 
 #[tauri::command]
-pub fn get_runtime_status(app: tauri::AppHandle, state: State<'_, AppState>) -> RuntimeStatus {
-    if let Err(e) = autohotkey_exe_path(&app) {
+pub fn get_runtime_status(state: State<'_, AppState>) -> RuntimeStatus {
+    if let Err(e) = autohotkey_exe_path() {
         return RuntimeStatus {
             state: "error".into(),
             applied_revision: None,

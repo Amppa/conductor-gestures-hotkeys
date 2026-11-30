@@ -13,7 +13,7 @@
                     "test:rust":  "cargo test --manifest-path src-tauri/Cargo.toml",
                     "check:rust":  "cargo check --manifest-path src-tauri/Cargo.toml",
                     "verify":  "npm run lint && npm run test:engine && npm run test:i18n && npm run test:rules && npm run build && npm run test:rust && npm run check:rust",
-                    "package:portable":  "npm run tauri -- build --no-bundle \u0026\u0026 powershell -NoProfile -ExecutionPolicy Bypass -File scripts/package-portable.ps1",
+                    "package:portable":  "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/package-portable.ps1",
                     "release":  "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/release.ps1",
                     "tauri":  "tauri",
                     "tauri:dev":  "tauri dev",
