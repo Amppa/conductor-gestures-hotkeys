@@ -108,6 +108,8 @@
     "conflictSwitchBtn": "關閉(1)、啟動(2)",
     "doubleClickGestureTip": "點擊以修改滑鼠觸發",
     "doubleClickActionTip": "點擊以修改執行指令",
+    "duplicateRule": "再製",
+    "deleteRule": "刪除",
     "deleteGestureTip": "刪除規則",
     "emptyBindings": "尚未建立規則，點擊下方「新增規則」按鈕新增",
     "disabledDesc": "排除程式內的應用程式將完全放行原生點擊，手勢引擎不進行任何攔截。例如遊戲或特定設計軟體。優先度：排除程式 > 白名單 > 全域預設。",

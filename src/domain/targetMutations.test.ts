@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   addBinding,
+  duplicateBinding,
   moveBinding,
   addExecutable,
   createEmptyBinding,
@@ -140,6 +141,26 @@ describe("binding mutations", () => {
     expect(original[0].bindings).toHaveLength(0);
     expect(added[0].bindings).toHaveLength(1);
     expect(removed[0].bindings).toHaveLength(0);
+  });
+
+  it("duplicates a binding as disabled directly below the source with deep-copied fields", () => {
+    const original = targets([
+      binding("b1", true, leftGesture, keysAction),
+      binding("b2", true, rightGesture, noopAction),
+    ]);
+    const duplicated = duplicateBinding(original, "global", "b1");
+
+    expect(original[0].bindings).toHaveLength(2);
+    expect(duplicated[0].bindings).toHaveLength(3);
+    const [first, copy, third] = duplicated[0].bindings;
+    expect(first.id).toBe("b1");
+    expect(third.id).toBe("b2");
+    expect(copy.id).not.toBe("b1");
+    expect(copy.enabled).toBe(false);
+    expect(copy.gesture).toEqual(first.gesture);
+    expect(copy.gesture.steps).not.toBe(first.gesture.steps);
+    expect(copy.action).toEqual(first.action);
+    expect(copy.action).not.toBe(first.action);
   });
 });
 

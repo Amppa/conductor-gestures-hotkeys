@@ -24,6 +24,7 @@ import {
   addBinding,
   addExecutable,
   createEmptyBinding,
+  duplicateBinding,
   removeBinding,
   removeExecutable,
   renameTarget,
@@ -247,6 +248,10 @@ export const ScopesView: React.FC<ScopesViewProps> = ({
     setPendingConflict(null);
   };
 
+  const handleDuplicateBinding = (targetId: string, bindingId: string) => {
+    onUpdateTargets(duplicateBinding(targets, targetId, bindingId));
+  };
+
   const handleDeleteBinding = (targetId: string, bindingId: string) => {
     onUpdateTargets(removeBinding(targets, targetId, bindingId));
   };
@@ -314,6 +319,7 @@ export const ScopesView: React.FC<ScopesViewProps> = ({
       onCreateTrigger={handleCreateTrigger}
       onSelectAction={handleSelectPresetAction}
       onEditAction={handleOpenActionEditor}
+      onDuplicate={handleDuplicateBinding}
       onDelete={handleDeleteBinding}
     />
   );

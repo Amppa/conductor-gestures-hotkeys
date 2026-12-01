@@ -1,6 +1,17 @@
 import type { TFunction } from "i18next";
-import { makeStyles, tokens, Badge, Button, Checkbox } from "@fluentui/react-components";
-import { Delete16Regular, ChevronDown16Regular } from "@fluentui/react-icons";
+import {
+  makeStyles,
+  tokens,
+  Badge,
+  Button,
+  Checkbox,
+  Menu,
+  MenuItem,
+  MenuList,
+  MenuPopover,
+  MenuTrigger,
+} from "@fluentui/react-components";
+import { Copy16Regular, Delete16Regular, ChevronDown16Regular } from "@fluentui/react-icons";
 import type { CommandCategory } from "../../domain/commandCategories";
 import { CommandPresetMenu } from "./CommandPresetMenu";
 import { useTranslation } from "react-i18next";
@@ -94,6 +105,7 @@ interface RuleTableProps {
   onCreateTrigger: (targetId: string, bindingId: string, category: TriggerCategory) => void;
   onSelectAction: (targetId: string, bindingId: string, template: Action) => void;
   onEditAction: (targetId: string, bindingId: string, category: CommandCategory) => void;
+  onDuplicate: (targetId: string, bindingId: string) => void;
   onDelete: (targetId: string, bindingId: string) => void;
 }
 
@@ -101,7 +113,8 @@ export function RuleTable({
   target, gestureTemplates, actionTemplates, rowDropProps, dragHandleProps,
   onToggle: handleToggleBinding, onSelectGesture: handleSelectPresetGesture,
   onCreateTrigger: handleCreateTrigger, onSelectAction: handleSelectPresetAction,
-  onEditAction: handleOpenActionEditor, onDelete: handleDeleteBinding,
+  onEditAction: handleOpenActionEditor, onDuplicate: handleDuplicateBinding,
+  onDelete: handleDeleteBinding,
 }: RuleTableProps) {
   const { t } = useTranslation();
   const page = usePageStyles();
@@ -124,7 +137,9 @@ export function RuleTable({
           const invalid = isBindingInvalid(target, binding);
 
           return (
-            <tr key={binding.id} className={`${page.row} ${styles.scopesRow}`}
+            <Menu key={binding.id} openOnContext>
+              <MenuTrigger disableButtonEnhancement>
+            <tr className={`${page.row} ${styles.scopesRow}`}
               {...rowDropProps(target, binding.id)}>
               <td className={styles.tdCheckbox}>
                 <div className={styles.ruleControls}>
@@ -222,6 +237,24 @@ export function RuleTable({
                 />
               </td>
             </tr>
+              </MenuTrigger>
+              <MenuPopover>
+                <MenuList>
+                  <MenuItem
+                    icon={<Copy16Regular />}
+                    onClick={() => handleDuplicateBinding(target.id, binding.id)}
+                  >
+                    {t("targets.duplicateRule")}
+                  </MenuItem>
+                  <MenuItem
+                    icon={<Delete16Regular />}
+                    onClick={() => handleDeleteBinding(target.id, binding.id)}
+                  >
+                    {t("targets.deleteRule")}
+                  </MenuItem>
+                </MenuList>
+              </MenuPopover>
+            </Menu>
           );
         })}
         {target.bindings.length === 0 && (

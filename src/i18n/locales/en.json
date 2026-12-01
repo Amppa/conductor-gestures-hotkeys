@@ -108,6 +108,8 @@
     "conflictSwitchBtn": "Disable (1), Enable (2)",
     "doubleClickGestureTip": "Click to edit trigger",
     "doubleClickActionTip": "Click to edit command",
+    "duplicateRule": "Duplicate",
+    "deleteRule": "Delete",
     "deleteGestureTip": "Delete rule",
     "emptyBindings": "No rules yet. Click button below to add.",
     "disabledDesc": "Applications in this list bypass mouse gesture hooks completely, preserving native mouse input, such as games or design software. Priority: Excluded Apps > Whitelist > Global Default.",

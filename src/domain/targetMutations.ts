@@ -154,6 +154,28 @@ export function addBinding(
   );
 }
 
+export function duplicateBinding(
+  targets: Target[],
+  targetId: string,
+  bindingId: string,
+): Target[] {
+  return targets.map((target) => {
+    if (target.id !== targetId) return target;
+    const idx = target.bindings.findIndex((item) => item.id === bindingId);
+    if (idx === -1) return target;
+    const src = target.bindings[idx];
+    const copy: Binding = {
+      id: createId("binding"),
+      enabled: false,
+      gesture: { ...src.gesture, steps: [...src.gesture.steps] },
+      action: { ...src.action },
+    };
+    const nextBindings = [...target.bindings];
+    nextBindings.splice(idx + 1, 0, copy);
+    return { ...target, bindings: nextBindings };
+  });
+}
+
 export function createEmptyBinding(): Binding {
   return {
     id: createId("binding"),
