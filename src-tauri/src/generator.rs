@@ -233,6 +233,9 @@ const ACTION_NAMES_ZH_TW: &[(&str, &str)] = &[
     ("act-scroll-right", "右滾動"),
     ("act-video-speed-up", "影片加速"),
     ("act-video-speed-down", "影片減速"),
+    ("act-video-seek-forward", "影片快進 5 秒 (→)"),
+    ("act-video-seek-backward", "影片倒退 5 秒 (←)"),
+    ("act-video-fullscreen", "影片全螢幕 (F)"),
     ("act-mute", "靜音切換"),
     ("act-play-pause", "播放／暫停"),
     ("act-media-prev", "上一首"),
@@ -282,6 +285,9 @@ const ACTION_NAMES_EN: &[(&str, &str)] = &[
     ("act-scroll-right", "Scroll Right"),
     ("act-video-speed-up", "Video Speed Up"),
     ("act-video-speed-down", "Video Speed Down"),
+    ("act-video-seek-forward", "Video Seek Forward 5s (→)"),
+    ("act-video-seek-backward", "Video Seek Backward 5s (←)"),
+    ("act-video-fullscreen", "Video Fullscreen (F)"),
     ("act-mute", "Toggle Mute"),
     ("act-play-pause", "Play / Pause"),
     ("act-media-prev", "Previous Track"),
@@ -1400,7 +1406,12 @@ mod tests {
 
     #[test]
     fn test_default_key_remaps_not_emitted_when_disabled() {
-        let cfg = default_app_config();
+        let mut cfg = default_app_config();
+        for target in &mut cfg.targets {
+            target
+                .bindings
+                .retain(|binding| binding.id != "g-lctrl-2x-popup-menu");
+        }
         let script = generate_ahk_script(&cfg, 1);
         assert!(!script.contains("Context-sensitive keyboard rules"));
         assert!(!script.contains("#InputLevel 1"));
@@ -1476,6 +1487,9 @@ mod tests {
             ));
         }
         if let Some(global) = cfg.targets.iter_mut().find(|t| t.kind == "global") {
+            global
+                .bindings
+                .retain(|binding| binding.id != "g-lctrl-2x-popup-menu");
             global
                 .bindings
                 .push(keyboard_binding("global-insert", "Insert", "noop", ""));
@@ -1669,6 +1683,9 @@ mod tests {
             .iter_mut()
             .find(|target| target.kind == "global")
             .expect("global target should exist");
+        global
+            .bindings
+            .retain(|binding| binding.id != "g-lctrl-2x-popup-menu");
         global.bindings.push(Binding {
             id: "remap-lalt".to_string(),
             enabled: true,
@@ -1767,6 +1784,9 @@ mod tests {
             .iter_mut()
             .find(|target| target.kind == "global")
             .expect("global target should exist");
+        global
+            .bindings
+            .retain(|binding| binding.id != "g-lctrl-2x-popup-menu");
         global.bindings.push(Binding {
             id: "double-lctrl".to_string(),
             enabled: false,

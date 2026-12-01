@@ -228,21 +228,6 @@ export const DEFAULT_TARGETS: Target[] = [
         },
       },
       {
-        id: "g-insert-mute",
-        enabled: false,
-        gesture: {
-          id: "key-insert",
-          trigger: "Insert",
-          steps: [],
-        },
-        action: {
-          id: "act-noop",
-          name: "No-op (Mute)",
-          type: "noop",
-          value: "",
-        },
-      },
-      {
         id: "g-r-wu-scroll-3x",
         enabled: true,
         gesture: {
@@ -338,6 +323,21 @@ export const DEFAULT_TARGETS: Target[] = [
         gesture: {
           id: "btn-x1",
           trigger: "X1",
+          steps: [],
+        },
+        action: {
+          id: "menu:menu-quick",
+          name: "Quick Menu",
+          type: "menu",
+          value: "menu-quick",
+        },
+      },
+      {
+        id: "g-lctrl-2x-popup-menu",
+        enabled: true,
+        gesture: {
+          id: "key-lctrl-2x",
+          trigger: "LCtrl*2",
           steps: [],
         },
         action: {
@@ -446,6 +446,51 @@ export const DEFAULT_TARGETS: Target[] = [
           name: "Video Speed Down",
           type: "keys",
           value: "+{,}",
+        },
+      },
+      {
+        id: "b-edge-top-right-seek-forward",
+        enabled: false,
+        gesture: {
+          id: "edge-top-right-wu",
+          trigger: "EdgeTopRightHalf",
+          steps: ["WU"],
+        },
+        action: {
+          id: "act-video-seek-forward",
+          name: "Video Seek Forward 5s (→)",
+          type: "keys",
+          value: "{Right}",
+        },
+      },
+      {
+        id: "b-edge-top-right-seek-backward",
+        enabled: false,
+        gesture: {
+          id: "edge-top-right-wd",
+          trigger: "EdgeTopRightHalf",
+          steps: ["WD"],
+        },
+        action: {
+          id: "act-video-seek-backward",
+          name: "Video Seek Backward 5s (←)",
+          type: "keys",
+          value: "{Left}",
+        },
+      },
+      {
+        id: "b-corner-tr-fullscreen",
+        enabled: false,
+        gesture: {
+          id: "corner-tr",
+          trigger: "CornerTR",
+          steps: [],
+        },
+        action: {
+          id: "act-video-fullscreen",
+          name: "Video Fullscreen (F)",
+          type: "keys",
+          value: "f",
         },
       },
     ],
@@ -575,6 +620,9 @@ export const DEFAULT_CONFIG: AppConfig = {
     { id: "act-scroll-right", name: "Scroll Right", type: "keys", value: "{WheelRight}" },
     { id: "act-video-speed-up", name: "Video Speed Up", type: "keys", value: "+{.}" },
     { id: "act-video-speed-down", name: "Video Speed Down", type: "keys", value: "+{,}" },
+    { id: "act-video-seek-forward", name: "Video Seek Forward 5s (→)", type: "keys", value: "{Right}" },
+    { id: "act-video-seek-backward", name: "Video Seek Backward 5s (←)", type: "keys", value: "{Left}" },
+    { id: "act-video-fullscreen", name: "Video Fullscreen (F)", type: "keys", value: "f" },
     { id: "act-mute", name: "Toggle Mute", type: "keys", value: "{Volume_Mute}" },
     { id: "act-play-pause", name: "Play / Pause", type: "keys", value: "{Media_Play_Pause}" },
     { id: "act-media-prev", name: "Previous Track", type: "keys", value: "{Media_Prev}" },
