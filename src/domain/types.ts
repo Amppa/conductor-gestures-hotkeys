@@ -22,7 +22,18 @@ export type GestureTrigger =
   | "LWin"
   | (string & {});
 
-export type ActionType = "keys" | "mouse" | "wheel" | "run" | "ahk" | "noop" | "remap";
+export type ActionType = "keys" | "mouse" | "wheel" | "run" | "ahk" | "noop" | "remap" | "menu";
+
+export type PopupMenuItem =
+  | { id: string; kind: "command"; label?: string; action: Action }
+  | { id: string; kind: "submenu"; label: string; items: PopupMenuItem[] }
+  | { id: string; kind: "separator" };
+
+export interface PopupMenu {
+  id: string;
+  name: string;
+  items: PopupMenuItem[];
+}
 
 export interface Gesture {
   id: string;
@@ -85,6 +96,7 @@ export interface AppConfig {
   edgeScroll: EdgeScrollConfig;
   gestureTemplates: Gesture[];
   actionTemplates: Action[];
+  popupMenus?: PopupMenu[];
   keyRemaps?: KeyRemap[];
   targets: Target[];
 }

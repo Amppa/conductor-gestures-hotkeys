@@ -13,8 +13,7 @@
   },
   "common": {
     "add": "Add",
-    "edit": "Edit",
-    "inDevelopment": "In Development"
+    "edit": "Edit"
   },
   "nav": {
     "keyboardCommands": "Keyboard Commands",
@@ -213,6 +212,7 @@
     "typeRemap": "Key Remap",
     "typeMouse": "Mouse Action (mouse)",
     "typeWheel": "Wheel Action (wheel)",
+    "typeMenu": "Popup Menu (menu)",
     "noopHint": "Intercepts this key event and ignores it completely (disables the key).",
     "ahkSectionTitle": "AutoHotkey v2 Code:",
     "ahkApiHint": "Full AutoHotkey v2 API supported (e.g. WinMinimize, Run, MsgBox).",
@@ -284,6 +284,37 @@
     "act-toggle-ime": "Toggle IME (Ctrl+Space)",
     "act-open-calc": "Open Calculator",
     "act-open-notepad": "Open Notepad",
-    "act-hello": "Show Hello Dialog"
+    "act-hello": "Show Hello Dialog",
+    "act-clipboard-history": "Clipboard History (Win+V)",
+    "act-emoji-panel": "Emoji & Symbol Panel (Win+.)",
+    "act-paste-email": "example@gmail.com",
+    "act-paste-date": "Today's Date (YYYY-MM-DD)",
+    "act-open-google-search": "Google Search",
+    "act-open-google-translate": "Google Translate",
+    "act-open-bing-translate": "Microsoft Bing Translate",
+    "act-open-chatgpt": "Copy to ChatGPT",
+    "act-open-gemini": "Copy to Gemini",
+    "act-open-selected-url": "Open Selected URL",
+    "act-open-conductor-settings": "Open Conductor Settings"
+  },
+  "popupMenus": {
+    "description": "Open a menu at the cursor to run commands or enter nested sub-folders. Press 0-9 for fast navigation.",
+    "rootNode": "Root",
+    "emptyList": "No popup menus yet",
+    "addCommand": "Add Command",
+    "addSubmenu": "Add Submenu",
+    "newSubmenuName": "New Submenu",
+    "addSeparator": "Add Separator",
+    "emptyItems": "This menu is empty. Right-click Root to add items.",
+    "separator": "Separator",
+    "deleteItem": "Delete item",
+    "expandSubmenu": "Expand submenu",
+    "collapseSubmenu": "Collapse submenu",
+    "clickToRename": "Click to rename",
+    "undo": "Undo",
+    "redo": "Redo",
+    "emptySubmenu": "(Empty)",
+    "noCommandsInCategory": "No commands in this category",
+    "missingMenu": "Deleted menu"
   }
 }

@@ -1,4 +1,4 @@
-import { AppConfig, KeyRemap, Target } from "./types";
+import { AppConfig, KeyRemap, PopupMenu, Target } from "./types";
 
 export const normalizeOsdDurationMs = (value: number): number =>
   Math.round(Math.min(Math.max(value, 0), 2000) / 500) * 500;
@@ -11,6 +11,113 @@ export const normalizeOsdOpacityPct = (value: number): number =>
 
 export const normalizeDoubleTapMs = (value: number): number =>
   Math.round((Math.min(Math.max(value, 150), 500) - 150) / 50) * 50 + 150;
+
+export const DEFAULT_POPUP_MENUS: PopupMenu[] = [
+  {
+    id: "menu-quick",
+    name: "Quick Menu",
+    items: [
+      {
+        id: "pmi-clipboard",
+        kind: "command",
+        action: { id: "act-clipboard-history", name: "Clipboard History (Win+V)", type: "keys", value: "#v" },
+      },
+      {
+        id: "pmi-paste-group",
+        kind: "submenu",
+        label: "貼上...",
+        items: [
+          {
+            id: "pmi-paste-email",
+            kind: "command",
+            action: { id: "act-paste-email", name: "example@gmail.com", type: "ahk", value: "GeneratedPasteText('example@gmail.com')" },
+          },
+          {
+            id: "pmi-symbols-group",
+            kind: "submenu",
+            label: "特殊符號...",
+            items: [
+              { id: "pmi-sym-quotes", kind: "command", label: "「」", action: { id: "act-sym-quotes", name: "「」", type: "ahk", value: "GeneratedPasteText('「」')" } },
+              { id: "pmi-sym-parens", kind: "command", label: "（）", action: { id: "act-sym-parens", name: "（）", type: "ahk", value: "GeneratedPasteText('（）')" } },
+              { id: "pmi-sym-arrows", kind: "command", label: "⭠⭡⭢⭣", action: { id: "act-sym-arrows", name: "⭠⭡⭢⭣", type: "ahk", value: "GeneratedPasteText('⭠⭡⭢⭣')" } },
+              { id: "pmi-sym-check", kind: "command", label: "√", action: { id: "act-sym-check", name: "√", type: "ahk", value: "GeneratedPasteText('√')" } },
+            ],
+          },
+          {
+            id: "pmi-emoji-panel",
+            kind: "command",
+            action: { id: "act-emoji-panel", name: "Emoji & Symbol Panel (Win+.)", type: "keys", value: "#." },
+          },
+          {
+            id: "pmi-custom-paste",
+            kind: "submenu",
+            label: "自訂貼上",
+            items: [],
+          },
+          {
+            id: "pmi-paste-date",
+            kind: "command",
+            action: { id: "act-paste-date", name: "Today's Date (YYYY-MM-DD)", type: "ahk", value: "GeneratedPasteText(FormatTime(, 'yyyy-MM-dd'))" },
+          },
+        ],
+      },
+      {
+        id: "pmi-jump-group",
+        kind: "submenu",
+        label: "跳轉...",
+        items: [
+          {
+            id: "pmi-google-search",
+            kind: "command",
+            action: { id: "act-open-google-search", name: "Google Search", type: "ahk", value: "GeneratedOpenSelectedWithUrl('https://www.google.com/search?q={q}')" },
+          },
+          {
+            id: "pmi-google-translate",
+            kind: "command",
+            action: { id: "act-open-google-translate", name: "Google Translate", type: "ahk", value: "GeneratedOpenSelectedWithUrl('https://translate.google.com/?sl=auto&tl=zh-TW&text={q}')" },
+          },
+          {
+            id: "pmi-bing-translate",
+            kind: "command",
+            action: { id: "act-open-bing-translate", name: "Microsoft Bing Translate", type: "ahk", value: "GeneratedOpenSelectedWithUrl('https://www.bing.com/translator/?from=auto&to=zh-Hant&text={q}')" },
+          },
+          {
+            id: "pmi-chatgpt",
+            kind: "command",
+            action: { id: "act-open-chatgpt", name: "Copy to ChatGPT", type: "ahk", value: "GeneratedOpenSelectedWithUrl('https://chatgpt.com/?q={q}')" },
+          },
+          {
+            id: "pmi-gemini",
+            kind: "command",
+            action: { id: "act-open-gemini", name: "Copy to Gemini", type: "ahk", value: "GeneratedOpenSelectedWithUrl('https://gemini.google.com/app')" },
+          },
+          {
+            id: "pmi-open-selected-url",
+            kind: "command",
+            action: { id: "act-open-selected-url", name: "Open Selected URL", type: "ahk", value: "GeneratedOpenSelectedUrl()" },
+          },
+        ],
+      },
+      { id: "pmi-sep-1", kind: "separator" },
+      {
+        id: "pmi-custom-scripts",
+        kind: "submenu",
+        label: "自訂腳本",
+        items: [],
+      },
+      {
+        id: "pmi-screenshot",
+        kind: "command",
+        action: { id: "act-screenshot-region", name: "Region Screenshot", type: "run", value: "ms-screenclip:" },
+      },
+      {
+        id: "pmi-open-settings",
+        kind: "command",
+        action: { id: "act-open-conductor-settings", name: "Open Conductor Settings", type: "ahk", value: "GeneratedOpenConductorSettings()" },
+      },
+    ],
+  },
+];
 
 export const DEFAULT_KEY_REMAPS: KeyRemap[] = [
   {
@@ -223,6 +330,21 @@ export const DEFAULT_TARGETS: Target[] = [
           name: "Go to Bottom",
           type: "keys",
           value: "^{End}",
+        },
+      },
+      {
+        id: "g-x1-popup-menu",
+        enabled: true,
+        gesture: {
+          id: "btn-x1",
+          trigger: "X1",
+          steps: [],
+        },
+        action: {
+          id: "menu:menu-quick",
+          name: "Quick Menu",
+          type: "menu",
+          value: "menu-quick",
         },
       },
     ],
@@ -457,13 +579,25 @@ export const DEFAULT_CONFIG: AppConfig = {
     { id: "act-play-pause", name: "Play / Pause", type: "keys", value: "{Media_Play_Pause}" },
     { id: "act-media-prev", name: "Previous Track", type: "keys", value: "{Media_Prev}" },
     { id: "act-media-next", name: "Next Track", type: "keys", value: "{Media_Next}" },
-    { id: "act-screenshot-region", name: "Region Screenshot", type: "keys", value: "#+s" },
+    { id: "act-screenshot-region", name: "Region Screenshot", type: "run", value: "ms-screenclip:" },
     { id: "act-switch-ime", name: "Switch Input Method", type: "keys", value: "#{Space}" },
     { id: "act-toggle-ime", name: "Toggle IME (Ctrl+Space)", type: "keys", value: "^{Space}" },
     { id: "act-open-calc", name: "Open Calculator", type: "run", value: "calc.exe" },
     { id: "act-open-notepad", name: "Open Notepad", type: "run", value: "notepad.exe" },
     { id: "act-hello", name: "Show Hello Dialog", type: "ahk", value: "MsgBox('Hello', 'Conductor', 'AlwaysOnTop')" },
+    { id: "act-clipboard-history", name: "Clipboard History (Win+V)", type: "keys", value: "#v" },
+    { id: "act-emoji-panel", name: "Emoji & Symbol Panel (Win+.)", type: "keys", value: "#." },
+    { id: "act-paste-email", name: "example@gmail.com", type: "ahk", value: "GeneratedPasteText('example@gmail.com')" },
+    { id: "act-paste-date", name: "Today's Date (YYYY-MM-DD)", type: "ahk", value: "GeneratedPasteText(FormatTime(, 'yyyy-MM-dd'))" },
+    { id: "act-open-google-search", name: "Google Search", type: "ahk", value: "GeneratedOpenSelectedWithUrl('https://www.google.com/search?q={q}')" },
+    { id: "act-open-google-translate", name: "Google Translate", type: "ahk", value: "GeneratedOpenSelectedWithUrl('https://translate.google.com/?sl=auto&tl=zh-TW&text={q}')" },
+    { id: "act-open-bing-translate", name: "Microsoft Bing Translate", type: "ahk", value: "GeneratedOpenSelectedWithUrl('https://www.bing.com/translator/?from=auto&to=zh-Hant&text={q}')" },
+    { id: "act-open-chatgpt", name: "Copy to ChatGPT", type: "ahk", value: "GeneratedOpenSelectedWithUrl('https://chatgpt.com/?q={q}')" },
+    { id: "act-open-gemini", name: "Copy to Gemini", type: "ahk", value: "GeneratedOpenSelectedWithUrl('https://gemini.google.com/app')" },
+    { id: "act-open-selected-url", name: "Open Selected URL", type: "ahk", value: "GeneratedOpenSelectedUrl()" },
+    { id: "act-open-conductor-settings", name: "Open Conductor Settings", type: "ahk", value: "GeneratedOpenConductorSettings()" },
   ],
+  popupMenus: DEFAULT_POPUP_MENUS,
   keyRemaps: DEFAULT_KEY_REMAPS,
   targets: DEFAULT_TARGETS,
 };

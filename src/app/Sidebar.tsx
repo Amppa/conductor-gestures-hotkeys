@@ -154,6 +154,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
           <Tab value="keyboardCommands" icon={<KeyboardDock24Regular />}>{t("nav.keyboardCommands")}</Tab>
           <Tab value="systemCommands" icon={<Desktop24Regular />}>{t("nav.systemCommands")}</Tab>
           <Tab value="scriptCommands" icon={<Script24Regular />}>{t("nav.scriptCommands")}</Tab>
+        </TabList>
+
+        <Divider className={styles.divider} />
+
+        {/* 4. Popup Menu */}
+        <TabList
+          vertical
+          selectedValue={selectedTab}
+          onTabSelect={(_, data) => onTabSelect(data.value as NavTabId)}
+          className={styles.tabList}
+        >
           <Tab value="popup-menu" icon={<List24Regular />}>
             {t("nav.popupMenu")}
           </Tab>

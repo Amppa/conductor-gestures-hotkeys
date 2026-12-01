@@ -8,10 +8,11 @@ import { ExcludedView } from "../features/scopes/ExcludedView";
 import { GesturesView } from "../features/gestures/GesturesView";
 import { HotkeysView } from "../features/hotkeys/HotkeysView";
 import { CommandsView } from "../features/commands/CommandsView";
+import { PopupMenusView } from "../features/popupMenus/PopupMenusView";
 import { SettingsView } from "../features/settings/SettingsView";
 import { BackupSection } from "../features/settings/BackupView";
 import { DEFAULT_CONFIG } from "../domain/defaults";
-import { AppConfig, Target, Gesture, Action } from "../domain/types";
+import { AppConfig, Target, Gesture, Action, PopupMenu } from "../domain/types";
 import { isKeyboardTemplate, isScreenTemplate, getTriggerCategory } from "../domain/triggerTypes";
 import { migrateConfig } from "../domain/configNormalization";
 import {
@@ -272,6 +273,10 @@ export const App: React.FC = () => {
     setConfig((previous) => ({ ...previous, actionTemplates: actions }));
   };
 
+  const handleUpdatePopupMenus = (popupMenus: PopupMenu[]) => {
+    setConfig((previous) => ({ ...previous, popupMenus }));
+  };
+
   if (startup.state === "loading") {
     return <Spinner className={styles.recovery} label={t("app.loadingSettings")} />;
   }
@@ -308,6 +313,7 @@ export const App: React.FC = () => {
               targets={config.targets}
               gestureTemplates={config.gestureTemplates}
               actionTemplates={config.actionTemplates}
+              popupMenus={config.popupMenus ?? []}
               onUpdateTargets={handleUpdateTargets}
               onAddGestureTemplate={handleAddGestureTemplate}
             />
@@ -355,7 +361,11 @@ export const App: React.FC = () => {
             />
           )}
           {selectedTab === "popup-menu" && (
-            <div style={{ padding: "16px 24px" }}>{t("common.inDevelopment")}</div>
+            <PopupMenusView
+              popupMenus={config.popupMenus ?? []}
+              actionTemplates={config.actionTemplates}
+              onUpdatePopupMenus={handleUpdatePopupMenus}
+            />
           )}
           {selectedTab === "settings" && (
             <SettingsView

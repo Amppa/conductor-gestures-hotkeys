@@ -16,8 +16,39 @@ pub struct AppConfig {
     pub gesture_templates: Vec<GestureTemplate>,
     pub action_templates: Vec<ActionTemplate>,
     #[serde(default)]
+    pub popup_menus: Vec<PopupMenu>,
+    #[serde(default)]
     pub key_remaps: Vec<KeyRemap>,
     pub targets: Vec<Target>,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum PopupMenuItem {
+    Command {
+        id: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        label: Option<String>,
+        action: Action,
+    },
+    Submenu {
+        id: String,
+        label: String,
+        #[serde(default)]
+        items: Vec<PopupMenuItem>,
+    },
+    Separator {
+        id: String,
+    },
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PopupMenu {
+    pub id: String,
+    pub name: String,
+    #[serde(default)]
+    pub items: Vec<PopupMenuItem>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -377,12 +408,23 @@ fn default_action_templates() -> Vec<ActionTemplate> {
         action_template("act-play-pause", "Play / Pause", "keys", "{Media_Play_Pause}"),
         action_template("act-media-prev", "Previous Track", "keys", "{Media_Prev}"),
         action_template("act-media-next", "Next Track", "keys", "{Media_Next}"),
-        action_template("act-screenshot-region", "Region Screenshot", "keys", "#+s"),
+        action_template("act-screenshot-region", "Region Screenshot", "run", "ms-screenclip:"),
         action_template("act-switch-ime", "Switch Input Method", "keys", "#{Space}"),
         action_template("act-toggle-ime", "Toggle IME (Ctrl+Space)", "keys", "^{Space}"),
         action_template("act-open-calc", "Open Calculator", "run", "calc.exe"),
         action_template("act-open-notepad", "Open Notepad", "run", "notepad.exe"),
         action_template("act-hello", "Show Hello Dialog", "ahk", "MsgBox('Hello', 'Conductor', 'AlwaysOnTop')"),
+        action_template("act-clipboard-history", "Clipboard History (Win+V)", "keys", "#v"),
+        action_template("act-emoji-panel", "Emoji & Symbol Panel (Win+.)", "keys", "#."),
+        action_template("act-paste-email", "example@gmail.com", "ahk", "GeneratedPasteText('example@gmail.com')"),
+        action_template("act-paste-date", "Today's Date (YYYY-MM-DD)", "ahk", "GeneratedPasteText(FormatTime(, 'yyyy-MM-dd'))"),
+        action_template("act-open-google-search", "Google Search", "ahk", "GeneratedOpenSelectedWithUrl('https://www.google.com/search?q={q}')"),
+        action_template("act-open-google-translate", "Google Translate", "ahk", "GeneratedOpenSelectedWithUrl('https://translate.google.com/?sl=auto&tl=zh-TW&text={q}')"),
+        action_template("act-open-bing-translate", "Microsoft Bing Translate", "ahk", "GeneratedOpenSelectedWithUrl('https://www.bing.com/translator/?from=auto&to=zh-Hant&text={q}')"),
+        action_template("act-open-chatgpt", "Copy to ChatGPT", "ahk", "GeneratedOpenSelectedWithUrl('https://chatgpt.com/?q={q}')"),
+        action_template("act-open-gemini", "Copy to Gemini", "ahk", "GeneratedOpenSelectedWithUrl('https://gemini.google.com/app')"),
+        action_template("act-open-selected-url", "Open Selected URL", "ahk", "GeneratedOpenSelectedUrl()"),
+        action_template("act-open-conductor-settings", "Open Conductor Settings", "ahk", "GeneratedOpenConductorSettings()"),
     ]
 }
 
@@ -597,9 +639,119 @@ fn default_targets() -> Vec<Target> {
                     gesture("r-down", "Down", "R", &["D"]),
                     action("act-page-bottom", "Go to Bottom", "keys", "^{End}"),
                 ),
+                binding(
+                    "g-x1-popup-menu",
+                    true,
+                    gesture("btn-x1", "", "X1", &[]),
+                    action("menu:menu-quick", "Quick Menu", "menu", "menu-quick"),
+                ),
             ],
         ),
     ]
+}
+
+fn default_popup_menus() -> Vec<PopupMenu> {
+    vec![PopupMenu {
+        id: "menu-quick".into(),
+        name: "Quick Menu".into(),
+        items: vec![
+            PopupMenuItem::Command {
+                id: "pmi-clipboard".into(),
+                label: None,
+                action: action("act-clipboard-history", "Clipboard History (Win+V)", "keys", "#v"),
+            },
+            PopupMenuItem::Submenu {
+                id: "pmi-paste-group".into(),
+                label: "貼上...".into(),
+                items: vec![
+                    PopupMenuItem::Command {
+                        id: "pmi-paste-email".into(),
+                        label: None,
+                        action: action("act-paste-email", "example@gmail.com", "ahk", "GeneratedPasteText('example@gmail.com')"),
+                    },
+                    PopupMenuItem::Submenu {
+                        id: "pmi-symbols-group".into(),
+                        label: "特殊符號...".into(),
+                        items: vec![
+                            PopupMenuItem::Command { id: "pmi-sym-quotes".into(), label: Some("「」".into()), action: action("act-sym-quotes", "「」", "ahk", "GeneratedPasteText('「」')") },
+                            PopupMenuItem::Command { id: "pmi-sym-parens".into(), label: Some("（）".into()), action: action("act-sym-parens", "（）", "ahk", "GeneratedPasteText('（）')") },
+                            PopupMenuItem::Command { id: "pmi-sym-arrows".into(), label: Some("⭠⭡⭢⭣".into()), action: action("act-sym-arrows", "⭠⭡⭢⭣", "ahk", "GeneratedPasteText('⭠⭡⭢⭣')") },
+                            PopupMenuItem::Command { id: "pmi-sym-check".into(), label: Some("√".into()), action: action("act-sym-check", "√", "ahk", "GeneratedPasteText('√')") },
+                        ],
+                    },
+                    PopupMenuItem::Command {
+                        id: "pmi-emoji-panel".into(),
+                        label: None,
+                        action: action("act-emoji-panel", "Emoji & Symbol Panel (Win+.)", "keys", "#."),
+                    },
+                    PopupMenuItem::Submenu {
+                        id: "pmi-custom-paste".into(),
+                        label: "自訂貼上".into(),
+                        items: vec![],
+                    },
+                    PopupMenuItem::Command {
+                        id: "pmi-paste-date".into(),
+                        label: None,
+                        action: action("act-paste-date", "Today's Date (YYYY-MM-DD)", "ahk", "GeneratedPasteText(FormatTime(, 'yyyy-MM-dd'))"),
+                    },
+                ],
+            },
+            PopupMenuItem::Submenu {
+                id: "pmi-jump-group".into(),
+                label: "跳轉...".into(),
+                items: vec![
+                    PopupMenuItem::Command {
+                        id: "pmi-google-search".into(),
+                        label: None,
+                        action: action("act-open-google-search", "Google Search", "ahk", "GeneratedOpenSelectedWithUrl('https://www.google.com/search?q={q}')"),
+                    },
+                    PopupMenuItem::Command {
+                        id: "pmi-google-translate".into(),
+                        label: None,
+                        action: action("act-open-google-translate", "Google Translate", "ahk", "GeneratedOpenSelectedWithUrl('https://translate.google.com/?sl=auto&tl=zh-TW&text={q}')"),
+                    },
+                    PopupMenuItem::Command {
+                        id: "pmi-bing-translate".into(),
+                        label: None,
+                        action: action("act-open-bing-translate", "Microsoft Bing Translate", "ahk", "GeneratedOpenSelectedWithUrl('https://www.bing.com/translator/?from=auto&to=zh-Hant&text={q}')"),
+                    },
+                    PopupMenuItem::Command {
+                        id: "pmi-chatgpt".into(),
+                        label: None,
+                        action: action("act-open-chatgpt", "Copy to ChatGPT", "ahk", "GeneratedOpenSelectedWithUrl('https://chatgpt.com/?q={q}')"),
+                    },
+                    PopupMenuItem::Command {
+                        id: "pmi-gemini".into(),
+                        label: None,
+                        action: action("act-open-gemini", "Copy to Gemini", "ahk", "GeneratedOpenSelectedWithUrl('https://gemini.google.com/app')"),
+                    },
+                    PopupMenuItem::Command {
+                        id: "pmi-open-selected-url".into(),
+                        label: None,
+                        action: action("act-open-selected-url", "Open Selected URL", "ahk", "GeneratedOpenSelectedUrl()"),
+                    },
+                ],
+            },
+            PopupMenuItem::Separator {
+                id: "pmi-sep-1".into(),
+            },
+            PopupMenuItem::Submenu {
+                id: "pmi-custom-scripts".into(),
+                label: "自訂腳本".into(),
+                items: vec![],
+            },
+            PopupMenuItem::Command {
+                id: "pmi-screenshot".into(),
+                label: None,
+                action: action("act-screenshot-region", "Region Screenshot", "run", "ms-screenclip:"),
+            },
+            PopupMenuItem::Command {
+                id: "pmi-open-settings".into(),
+                label: None,
+                action: action("act-open-conductor-settings", "Open Conductor Settings", "ahk", "GeneratedOpenConductorSettings()"),
+            },
+        ],
+    }]
 }
 
 pub fn default_app_config() -> AppConfig {
@@ -610,6 +762,7 @@ pub fn default_app_config() -> AppConfig {
         edge_scroll: default_edge_scroll_config(),
         gesture_templates: default_gesture_templates(),
         action_templates: default_action_templates(),
+        popup_menus: default_popup_menus(),
         key_remaps: default_key_remaps(),
         targets: default_targets(),
     }

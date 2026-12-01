@@ -71,6 +71,7 @@ export function migrateConfig(rawConfig: AppConfig): AppConfig {
   return removeUnsupportedMouseTriggers(normalizeConfigTriggers({
     ...migrated,
     engine: normalizeEngine(migrated.engine as LegacyEngineConfig | undefined),
+    popupMenus: migrated.popupMenus ?? DEFAULT_CONFIG.popupMenus ?? [],
     keyRemaps: migrated.keyRemaps ?? [],
   }));
 }
@@ -105,6 +106,7 @@ export function normalizeImportedConfig(rawConfig: AppConfig): AppConfig {
   return removeUnsupportedMouseTriggers(normalizeConfigTriggers({
     ...rawConfig,
     engine: normalizeEngine(rawConfig.engine as LegacyEngineConfig | undefined),
+    popupMenus: rawConfig.popupMenus ?? [],
     keyRemaps: rawConfig.keyRemaps ?? [],
   }));
 }

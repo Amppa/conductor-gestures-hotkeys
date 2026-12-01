@@ -18,7 +18,7 @@ import {
 import {
   Add16Regular,
 } from "@fluentui/react-icons";
-import { Target, Binding, Gesture, Action } from "../../domain/types";
+import { Target, Binding, Gesture, Action, PopupMenu } from "../../domain/types";
 import { findConflictingBindings } from "../../domain/ruleValidation";
 import {
   addBinding,
@@ -66,6 +66,7 @@ interface ScopesViewProps {
   targets: Target[];
   gestureTemplates?: Gesture[];
   actionTemplates?: Action[];
+  popupMenus?: PopupMenu[];
   onUpdateTargets: (updated: Target[]) => void;
   onAddGestureTemplate?: (newTemplate: Gesture) => void;
 }
@@ -74,6 +75,7 @@ export const ScopesView: React.FC<ScopesViewProps> = ({
   targets,
   gestureTemplates = [],
   actionTemplates = [],
+  popupMenus = [],
   onUpdateTargets,
   onAddGestureTemplate,
 }) => {
@@ -312,6 +314,7 @@ export const ScopesView: React.FC<ScopesViewProps> = ({
       target={target}
       gestureTemplates={gestureTemplates}
       actionTemplates={actionTemplates}
+      popupMenus={popupMenus}
       rowDropProps={rowDropProps}
       dragHandleProps={dragHandleProps}
       onToggle={handleToggleBinding}

@@ -13,8 +13,7 @@
   },
   "common": {
     "add": "新增",
-    "edit": "編輯",
-    "inDevelopment": "開發中"
+    "edit": "編輯"
   },
   "nav": {
     "keyboardCommands": "鍵盤指令",
@@ -213,6 +212,7 @@
     "typeRemap": "按鍵映射 (改鍵)",
     "typeMouse": "滑鼠動作 (mouse)",
     "typeWheel": "滾輪動作 (wheel)",
+    "typeMenu": "彈出選單 (menu)",
     "noopHint": "攔截該按鍵事件並直接忽略，不執行任何動作（徹底停用該鍵）。",
     "ahkSectionTitle": "AutoHotkey v2 程式碼：",
     "ahkApiHint": "可使用完整的 AutoHotkey v2 API (例如 WinMinimize, Run, MsgBox)。",
@@ -284,6 +284,37 @@
     "act-toggle-ime": "切換中英輸入",
     "act-open-calc": "開啟小算盤",
     "act-open-notepad": "開啟記事本",
-    "act-hello": "顯示 Hello 視窗"
+    "act-hello": "顯示 Hello 視窗",
+    "act-clipboard-history": "系統剪貼簿 (Win+V)",
+    "act-emoji-panel": "表情與符號面板 (Win+.)",
+    "act-paste-email": "example@gmail.com",
+    "act-paste-date": "今日日期 (YYYY-MM-DD)",
+    "act-open-google-search": "Google 搜尋",
+    "act-open-google-translate": "Google 翻譯",
+    "act-open-bing-translate": "微軟 Bing 翻譯",
+    "act-open-chatgpt": "複製到 ChatGPT",
+    "act-open-gemini": "複製到 Gemini",
+    "act-open-selected-url": "開啟選取的網址",
+    "act-open-conductor-settings": "開啟 Conductor 設定"
+  },
+  "popupMenus": {
+    "description": "在滑鼠游標旁彈出選單，執行指令或進入巢狀目錄(sub-folder)。按數字鍵0~9快速導航。",
+    "rootNode": "Root",
+    "emptyList": "尚無彈出選單",
+    "addCommand": "加入指令",
+    "addSubmenu": "加入子選單",
+    "newSubmenuName": "新子選單",
+    "addSeparator": "加入分隔線",
+    "emptyItems": "此選單目前為空，請在 Root 上按右鍵新增項目。",
+    "separator": "分隔線",
+    "deleteItem": "刪除項目",
+    "expandSubmenu": "展開子選單",
+    "collapseSubmenu": "收合子選單",
+    "clickToRename": "點擊重新命名",
+    "undo": "復原",
+    "redo": "重作",
+    "emptySubmenu": "(空白)",
+    "noCommandsInCategory": "此分類尚無指令",
+    "missingMenu": "已刪除的選單"
   }
 }

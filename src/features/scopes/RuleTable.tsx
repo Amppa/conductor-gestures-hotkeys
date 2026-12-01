@@ -15,7 +15,7 @@ import { Copy16Regular, Delete16Regular, ChevronDown16Regular } from "@fluentui/
 import type { CommandCategory } from "../../domain/commandCategories";
 import { CommandPresetMenu } from "./CommandPresetMenu";
 import { useTranslation } from "react-i18next";
-import type { Target, Gesture, Action } from "../../domain/types";
+import type { Target, Gesture, Action, PopupMenu } from "../../domain/types";
 import { isKeyboardTemplate, type TriggerCategory } from "../../domain/triggerTypes";
 import { isActionIncomplete, isBindingInvalid, isDuplicateGesture, isGestureIncomplete } from "../../domain/bindingRules";
 import { formatGestureLabel } from "../gestures/gestureSymbols";
@@ -98,6 +98,7 @@ interface RuleTableProps {
   target: Target;
   gestureTemplates: Gesture[];
   actionTemplates: Action[];
+  popupMenus?: PopupMenu[];
   rowDropProps: ReturnType<typeof useRuleDragDrop>["rowDropProps"];
   dragHandleProps: ReturnType<typeof useRuleDragDrop>["dragHandleProps"];
   onToggle: (targetId: string, bindingId: string, enabled: boolean) => void;
@@ -110,7 +111,7 @@ interface RuleTableProps {
 }
 
 export function RuleTable({
-  target, gestureTemplates, actionTemplates, rowDropProps, dragHandleProps,
+  target, gestureTemplates, actionTemplates, popupMenus = [], rowDropProps, dragHandleProps,
   onToggle: handleToggleBinding, onSelectGesture: handleSelectPresetGesture,
   onCreateTrigger: handleCreateTrigger, onSelectAction: handleSelectPresetAction,
   onEditAction: handleOpenActionEditor, onDuplicate: handleDuplicateBinding,
@@ -197,7 +198,7 @@ export function RuleTable({
                 </TriggerPresetMenu>
               </td>
               <td className={styles.tdAction}>
-                <CommandPresetMenu templates={actionTemplates} menuClassName={styles.menuList}
+                <CommandPresetMenu templates={actionTemplates} popupMenus={popupMenus} menuClassName={styles.menuList}
                   onSelect={(template) => handleSelectPresetAction(target.id, binding.id, template)}
                   onCreate={(category) => handleOpenActionEditor(target.id, binding.id, category)}>
                     <div
@@ -212,7 +213,17 @@ export function RuleTable({
                         <span className={styles.emptyValue}>
                           {t("targets.noAction")}
                         </span>
-                      ) : (
+                      ) : binding.action.type === "menu" ? (() => {
+                        const liveMenu = popupMenus.find((menu) => menu.id === binding.action.value);
+                        return (
+                          <div className={styles.gestureValue}>
+                            <span>{liveMenu ? liveMenu.name : (binding.action.name || binding.action.value)}</span>
+                            <Badge appearance="tint" color={liveMenu ? "brand" : "warning"} size="small">
+                              {liveMenu ? t("nav.popupMenu") : t("popupMenus.missingMenu")}
+                            </Badge>
+                          </div>
+                        );
+                      })() : (
                         <span>
                           {formatActionName(t, binding.action) ||
                             binding.action.value}

@@ -2,8 +2,106 @@ use std::collections::HashSet;
 
 use crate::config::{
     normalize_double_tap_ms, normalize_osd_duration_ms, normalize_osd_font_size_px,
-    normalize_osd_opacity_pct, Action, AppConfig, Binding, Target,
+    normalize_osd_opacity_pct, Action, AppConfig, Binding, PopupMenuItem, Target,
 };
+
+const ACTION_RUNTIME_HELPERS: &str = r#"
+; ------------------------------------------------------------------------------
+; Built-in Action Runtime Helpers
+; ------------------------------------------------------------------------------
+GeneratedPasteText(text) {
+    hasNonText := !DllCall("User32\IsClipboardFormatAvailable", "UInt", 13) && DllCall("User32\CountClipboardFormats") > 0
+    previousLevel := SendLevel(0)
+    try {
+        if (hasNonText) {
+            SendText(text)
+            return
+        }
+        savedClip := ClipboardAll()
+        A_Clipboard := ""
+        A_Clipboard := text
+        if ClipWait(0.3) {
+            Send("^v")
+            SetTimer(() => (A_Clipboard := savedClip), -150)
+        } else {
+            A_Clipboard := savedClip
+            SendText(text)
+        }
+    } finally {
+        SendLevel(previousLevel)
+    }
+}
+
+GeneratedCopySelectedText() {
+    savedClip := ClipboardAll()
+    A_Clipboard := ""
+    previousLevel := SendLevel(0)
+    try {
+        Send("^c")
+    } finally {
+        SendLevel(previousLevel)
+    }
+    if !ClipWait(0.4) {
+        A_Clipboard := savedClip
+        return ""
+    }
+    return Trim(A_Clipboard, " `t`r`n")
+}
+
+GeneratedUrlEncode(str) {
+    size := StrPut(str, "UTF-8") - 1
+    if (size <= 0)
+        return ""
+    buf := Buffer(size + 1, 0)
+    StrPut(str, buf, "UTF-8")
+    out := ""
+    Loop size {
+        b := NumGet(buf, A_Index - 1, "UChar")
+        if ((b >= 0x30 && b <= 0x39) || (b >= 0x41 && b <= 0x5A) || (b >= 0x61 && b <= 0x7A) || b = 0x2D || b = 0x2E || b = 0x5F || b = 0x7E) {
+            out .= Chr(b)
+        } else {
+            out .= Format("%{:02X}", b)
+        }
+    }
+    return out
+}
+
+GeneratedOpenSelectedWithUrl(urlTemplate) {
+    text := GeneratedCopySelectedText()
+    if (text = "")
+        return
+    encoded := GeneratedUrlEncode(text)
+    Run(StrReplace(urlTemplate, "{q}", encoded))
+}
+
+GeneratedOpenSelectedUrl() {
+    text := GeneratedCopySelectedText()
+    if (text = "")
+        return
+    if RegExMatch(text, "i)^https?://") {
+        Run(text)
+    } else if RegExMatch(text, "i)^www\.") || RegExMatch(text, "i)^[a-z0-9-]+(\.[a-z0-9-]+)+(/.*)?$") {
+        Run("https://" text)
+    }
+}
+
+GeneratedOpenConductorSettings() {
+    prevDHW := DetectHiddenWindows(true)
+    try {
+        hwnd := WinExist("Conductor ahk_exe conductor.exe")
+        if !hwnd {
+            hwnd := WinExist("Conductor")
+        }
+        if hwnd {
+            WinShow(hwnd)
+            WinRestore(hwnd)
+            WinActivate(hwnd)
+        }
+    } finally {
+        DetectHiddenWindows(prevDHW)
+    }
+}
+"#;
 
 const KEYBOARD_RUNTIME_HELPERS: &str = r#"global gGeneratedRemapState := Map()
 global gGeneratedRemapDestinationCounts := Map()
@@ -145,6 +243,17 @@ const ACTION_NAMES_ZH_TW: &[(&str, &str)] = &[
     ("act-open-calc", "開啟小算盤"),
     ("act-open-notepad", "開啟記事本"),
     ("act-hello", "顯示 Hello 視窗"),
+    ("act-clipboard-history", "系統剪貼簿 (Win+V)"),
+    ("act-emoji-panel", "表情與符號面板 (Win+.)"),
+    ("act-paste-email", "example@gmail.com"),
+    ("act-paste-date", "今日日期 (YYYY-MM-DD)"),
+    ("act-open-google-search", "Google 搜尋"),
+    ("act-open-google-translate", "Google 翻譯"),
+    ("act-open-bing-translate", "微軟 Bing 翻譯"),
+    ("act-open-chatgpt", "複製到 ChatGPT"),
+    ("act-open-gemini", "複製到 Gemini"),
+    ("act-open-selected-url", "開啟選取的網址"),
+    ("act-open-conductor-settings", "開啟 Conductor 設定"),
 ];
 
 const ACTION_NAMES_EN: &[(&str, &str)] = &[
@@ -183,6 +292,17 @@ const ACTION_NAMES_EN: &[(&str, &str)] = &[
     ("act-open-calc", "Open Calculator"),
     ("act-open-notepad", "Open Notepad"),
     ("act-hello", "Show Hello Dialog"),
+    ("act-clipboard-history", "Clipboard History (Win+V)"),
+    ("act-emoji-panel", "Emoji & Symbol Panel (Win+.)"),
+    ("act-paste-email", "example@gmail.com"),
+    ("act-paste-date", "Today's Date (YYYY-MM-DD)"),
+    ("act-open-google-search", "Google Search"),
+    ("act-open-google-translate", "Google Translate"),
+    ("act-open-bing-translate", "Microsoft Bing Translate"),
+    ("act-open-chatgpt", "Copy to ChatGPT"),
+    ("act-open-gemini", "Copy to Gemini"),
+    ("act-open-selected-url", "Open Selected URL"),
+    ("act-open-conductor-settings", "Open Conductor Settings"),
 ];
 
 pub fn trigger_to_ahk_name(t: &str) -> String {
@@ -301,6 +421,10 @@ fn write_double_tap_hotkey_action(
             "    GeneratedSendKeys(\"{{{}}}\")\n",
             ahk_quote(action.value.trim())
         )),
+        "menu" => script.push_str(&format!(
+            "    GeneratedShowPopupMenu(\"{}\")\n",
+            ahk_quote(action.value.trim())
+        )),
         "ahk" => {
             script.push_str("    previousLevel := SendLevel(0)\n");
             script.push_str("    try {\n");
@@ -353,6 +477,11 @@ fn write_hotkey_action(
             "*{}::Run(\"{}\")\n",
             trigger,
             ahk_quote(&action.value)
+        )),
+        "menu" => script.push_str(&format!(
+            "*{}::GeneratedShowPopupMenu(\"{}\")\n",
+            trigger,
+            ahk_quote(action.value.trim())
         )),
         "ahk" => {
             script.push_str(&format!("*{}::\n{{\n", trigger));
@@ -576,6 +705,10 @@ fn write_dispatch_action(script: &mut String, action: &Action, indent: &str) {
         "mouse" => script.push_str(&format!(
             "{indent}Click(\"{}\")\n",
             ahk_quote(&action.value)
+        )),
+        "menu" => script.push_str(&format!(
+            "{indent}GeneratedShowPopupMenu(\"{}\")\n",
+            ahk_quote(action.value.trim())
         )),
         "ahk" => {
             for line in action.value.lines() {
@@ -846,6 +979,295 @@ fn write_keyboard_rules(
     script.push_str("#InputLevel 0\n");
 }
 
+fn escape_menu_label(label: &str) -> String {
+    label.replace('&', "&&")
+}
+
+fn format_menu_item_label(order: usize, raw_label: &str, seen: &mut HashSet<String>) -> String {
+    let escaped = escape_menu_label(raw_label.trim());
+    let base = match order {
+        1..=9 => format!(" &{order}. {escaped}"),
+        10 => format!(" &0. {escaped}"),
+        _ => format!(" {escaped}"),
+    };
+    let mut candidate = base.clone();
+    while !seen.insert(candidate.to_ascii_lowercase()) {
+        candidate.push(' ');
+    }
+    candidate
+}
+
+fn write_popup_action_fn(actions_out: &mut String, fn_name: &str, action: &Action) {
+    actions_out.push_str(&format!("{fn_name}(*) {{\n"));
+    if action.action_type == "noop"
+        || action.id == "act-noop"
+        || action.value.eq_ignore_ascii_case("none")
+    {
+        actions_out.push_str("    return\n}\n");
+        return;
+    }
+    match action.action_type.as_str() {
+        "menu" => {
+            actions_out.push_str(&format!(
+                "    GeneratedShowPopupMenu(\"{}\")\n",
+                ahk_quote(action.value.trim())
+            ));
+        }
+        "run" => {
+            actions_out.push_str(&format!("    Run(\"{}\")\n", ahk_quote(&action.value)));
+        }
+        _ => {
+            actions_out.push_str("    previousLevel := SendLevel(0)\n");
+            actions_out.push_str("    try {\n");
+            match action.action_type.as_str() {
+                "keys" | "wheel" => actions_out.push_str(&format!(
+                    "        Send(\"{}\")\n",
+                    ahk_quote(&action.value)
+                )),
+                "mouse" => actions_out.push_str(&format!(
+                    "        Click(\"{}\")\n",
+                    ahk_quote(&action.value)
+                )),
+                "remap" => actions_out.push_str(&format!(
+                    "        Send(\"{{{}}}\")\n",
+                    ahk_quote(action.value.trim())
+                )),
+                "ahk" => {
+                    for line in action.value.lines() {
+                        actions_out.push_str(&format!("        {line}\n"));
+                    }
+                }
+                _ => {}
+            }
+            actions_out.push_str("    } finally {\n");
+            actions_out.push_str("        SendLevel(previousLevel)\n");
+            actions_out.push_str("    }\n");
+        }
+    }
+    actions_out.push_str("}\n\n");
+}
+
+fn write_popup_menu_items(
+    body: &mut String,
+    actions_out: &mut String,
+    menu_var: &str,
+    items: &[PopupMenuItem],
+    language: &str,
+    next_var_id: &mut usize,
+    next_action_id: &mut usize,
+) {
+    let empty_label = localized(language, "(空白)", "(Empty)");
+    if items.is_empty() {
+        let quoted = ahk_quote(empty_label);
+        body.push_str(&format!("    {menu_var}.Add(\"{quoted}\", (*) => \"\")\n"));
+        body.push_str(&format!("    {menu_var}.Disable(\"{quoted}\")\n"));
+        return;
+    }
+
+    let mut order = 0usize;
+    let mut seen = HashSet::new();
+    for item in items {
+        match item {
+            PopupMenuItem::Separator { .. } => {
+                body.push_str(&format!("    {menu_var}.Add()\n"));
+            }
+            PopupMenuItem::Command { label, action, .. } => {
+                order += 1;
+                let custom = label
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|text| !text.is_empty());
+                let display = match custom {
+                    Some(text) => text.to_string(),
+                    None => resolve_action_display_name(&action.id, &action.name, language),
+                };
+                let formatted = format_menu_item_label(order, &display, &mut seen);
+                let fn_name = format!("GeneratedPopupAction_{}", *next_action_id);
+                *next_action_id += 1;
+                write_popup_action_fn(actions_out, &fn_name, action);
+                body.push_str(&format!(
+                    "    {menu_var}.Add(\"{}\", {fn_name})\n",
+                    ahk_quote(&formatted)
+                ));
+            }
+            PopupMenuItem::Submenu { label, items, .. } => {
+                order += 1;
+                let sub_var = format!("sub_{}", *next_var_id);
+                *next_var_id += 1;
+                body.push_str(&format!("    {sub_var} := Menu()\n"));
+                body.push_str(&format!("    GeneratedRemoveMenuCheckMargin({sub_var})\n"));
+                write_popup_menu_items(
+                    body,
+                    actions_out,
+                    &sub_var,
+                    items,
+                    language,
+                    next_var_id,
+                    next_action_id,
+                );
+                let formatted = format_menu_item_label(order, label, &mut seen);
+                body.push_str(&format!(
+                    "    {menu_var}.Add(\"{}\", {sub_var})\n",
+                    ahk_quote(&formatted)
+                ));
+            }
+        }
+    }
+}
+
+fn write_popup_menus(script: &mut String, config: &AppConfig) {
+    script.push_str(
+        "\n; ------------------------------------------------------------------------------\n",
+    );
+    script.push_str("; Native Popup Menus (AHK v2 Menu)\n");
+    script.push_str(
+        "; ------------------------------------------------------------------------------\n",
+    );
+
+    let mut x1_target = String::new();
+    let mut x2_target = String::new();
+    for target in &config.targets {
+        if !target.enabled {
+            continue;
+        }
+        for binding in &target.bindings {
+            if !binding.enabled
+                || binding.action.action_type != "menu"
+                || !binding.gesture.steps.is_empty()
+            {
+                continue;
+            }
+            let norm = crate::config::normalize_trigger(&binding.gesture.trigger);
+            if norm == "X1" && x1_target.is_empty() {
+                x1_target = binding.action.value.trim().to_string();
+            } else if norm == "X2" && x2_target.is_empty() {
+                x2_target = binding.action.value.trim().to_string();
+            }
+        }
+    }
+
+    script.push_str("global gPopupMenuOpen := false\n");
+    script.push_str("global gPendingPopupMenuId := \"\"\n");
+    script.push_str(&format!(
+        "global gPopupMenuX1Target := \"{}\"\n",
+        ahk_quote(&x1_target)
+    ));
+    script.push_str(&format!(
+        "global gPopupMenuX2Target := \"{}\"\n",
+        ahk_quote(&x2_target)
+    ));
+    script.push_str("global gPopupMenuSwallowXUp := 0\n\n");
+    script.push_str("GeneratedPopupMouseHook(nCode, wParam, lParam) {\n");
+    script.push_str("    global gPendingPopupMenuId, gPopupMenuX1Target, gPopupMenuX2Target, gPopupMenuSwallowXUp\n");
+    script.push_str("    if (nCode >= 0) {\n");
+    script.push_str("        if (wParam = 0x020B) {\n");
+    script.push_str("            xBtn := NumGet(lParam, 10, \"UShort\")\n");
+    script.push_str("            nextId := (xBtn = 1) ? gPopupMenuX1Target : (xBtn = 2) ? gPopupMenuX2Target : \"\"\n");
+    script.push_str("            if (nextId != \"\") {\n");
+    script.push_str("                gPendingPopupMenuId := nextId\n");
+    script.push_str("                gPopupMenuSwallowXUp := xBtn\n");
+    script.push_str("                DllCall(\"User32\\EndMenu\")\n");
+    script.push_str("                return 1\n");
+    script.push_str("            }\n");
+    script.push_str("        } else if (wParam = 0x020C && gPopupMenuSwallowXUp != 0) {\n");
+    script.push_str("            xBtn := NumGet(lParam, 10, \"UShort\")\n");
+    script.push_str("            if (xBtn = gPopupMenuSwallowXUp) {\n");
+    script.push_str("                gPopupMenuSwallowXUp := 0\n");
+    script.push_str("                return 1\n");
+    script.push_str("            }\n");
+    script.push_str("        }\n");
+    script.push_str("    }\n");
+    script.push_str("    return DllCall(\"User32\\CallNextHookEx\", \"Ptr\", 0, \"Int\", nCode, \"UPtr\", wParam, \"Ptr\", lParam, \"Ptr\")\n");
+    script.push_str("}\n\n");
+    script.push_str("GeneratedRemoveMenuCheckMargin(menuObj) {\n");
+    script.push_str("    cbSize := (A_PtrSize = 8) ? 40 : 28\n");
+    script.push_str("    mi := Buffer(cbSize, 0)\n");
+    script.push_str("    NumPut(\"UInt\", cbSize, \"UInt\", 0x10, \"UInt\", 0x80000000, mi, 0)\n");
+    script.push_str("    DllCall(\"User32\\SetMenuInfo\", \"Ptr\", menuObj.Handle, \"Ptr\", mi)\n");
+    script.push_str("}\n\n");
+
+    let mut actions_out = String::new();
+    let mut builders_out = String::new();
+    let mut next_var_id = 1usize;
+    let mut next_action_id = 1usize;
+
+    for (idx, menu) in config.popup_menus.iter().enumerate() {
+        builders_out.push_str(&format!("GeneratedBuildPopupMenu_{idx}() {{\n"));
+        builders_out.push_str("    m := Menu()\n");
+        builders_out.push_str("    GeneratedRemoveMenuCheckMargin(m)\n");
+        write_popup_menu_items(
+            &mut builders_out,
+            &mut actions_out,
+            "m",
+            &menu.items,
+            &config.language,
+            &mut next_var_id,
+            &mut next_action_id,
+        );
+        builders_out.push_str("    return m\n}\n\n");
+    }
+
+    script.push_str(&actions_out);
+    script.push_str(&builders_out);
+    script.push_str("GeneratedShowPopupMenu(menuId) {\n");
+    script.push_str("    global gPopupMenuOpen, gPendingPopupMenuId\n");
+    script.push_str("    if gPopupMenuOpen {\n");
+    script.push_str("        gPendingPopupMenuId := menuId\n");
+    script.push_str("        DllCall(\"User32\\EndMenu\")\n");
+    script.push_str("        return\n");
+    script.push_str("    }\n");
+    script.push_str("    SetTimer(() => GeneratedRunPopupMenu(menuId), -1)\n");
+    script.push_str("}\n\n");
+    script.push_str("GeneratedRunPopupMenu(menuId) {\n");
+    script.push_str("    global gPopupMenuOpen, gPendingPopupMenuId\n");
+    script.push_str("    if gPopupMenuOpen {\n");
+    script.push_str("        gPendingPopupMenuId := menuId\n");
+    script.push_str("        DllCall(\"User32\\EndMenu\")\n");
+    script.push_str("        return\n");
+    script.push_str("    }\n");
+    script.push_str("    menuObj := \"\"\n");
+    if !config.popup_menus.is_empty() {
+        script.push_str("    switch menuId {\n");
+        for (idx, menu) in config.popup_menus.iter().enumerate() {
+            script.push_str(&format!(
+                "        case \"{}\":\n            menuObj := GeneratedBuildPopupMenu_{idx}()\n",
+                ahk_quote(&menu.id)
+            ));
+        }
+        script.push_str("    }\n");
+    }
+    script.push_str("    if !menuObj {\n");
+    script.push_str("        return\n");
+    script.push_str("    }\n");
+    script.push_str("    HideGestureOSD()\n");
+    script.push_str("    gPopupMenuOpen := true\n");
+    script.push_str("    hookCb := 0\n");
+    script.push_str("    hHook := 0\n");
+    script.push_str("    if (gPopupMenuX1Target != \"\" || gPopupMenuX2Target != \"\") {\n");
+    script.push_str("        hookCb := CallbackCreate(GeneratedPopupMouseHook, \"F\", 3)\n");
+    script.push_str("        hMod := DllCall(\"Kernel32\\GetModuleHandle\", \"Ptr\", 0, \"Ptr\")\n");
+    script.push_str("        hHook := DllCall(\"User32\\SetWindowsHookExW\", \"Int\", 14, \"Ptr\", hookCb, \"Ptr\", hMod, \"UInt\", 0, \"Ptr\")\n");
+    script.push_str("    }\n");
+    script.push_str("    try {\n");
+    script.push_str("        menuObj.Show()\n");
+    script.push_str("    } finally {\n");
+    script.push_str("        if hHook {\n");
+    script.push_str("            DllCall(\"User32\\UnhookWindowsHookEx\", \"Ptr\", hHook)\n");
+    script.push_str("        }\n");
+    script.push_str("        if hookCb {\n");
+    script.push_str("            CallbackFree(hookCb)\n");
+    script.push_str("        }\n");
+    script.push_str("        gPopupMenuSwallowXUp := 0\n");
+    script.push_str("        gPopupMenuOpen := false\n");
+    script.push_str("        if gPendingPopupMenuId != \"\" {\n");
+    script.push_str("            nextId := gPendingPopupMenuId\n");
+    script.push_str("            gPendingPopupMenuId := \"\"\n");
+    script.push_str("            SetTimer(() => GeneratedRunPopupMenu(nextId), -1)\n");
+    script.push_str("        }\n");
+    script.push_str("    }\n");
+    script.push_str("}\n");
+}
+
 pub fn generate_ahk_script(config: &AppConfig, revision: u64) -> String {
     let mut script = String::new();
     write_header(&mut script, config, revision);
@@ -855,8 +1277,10 @@ pub fn generate_ahk_script(config: &AppConfig, revision: u64) -> String {
 
     let group_targets = enabled_targets(config, "group");
     let global_targets = enabled_targets(config, "global");
+    script.push_str(ACTION_RUNTIME_HELPERS);
     write_action_dispatcher(&mut script, &group_targets, &global_targets);
     write_action_name_getter(&mut script, config, &group_targets, &global_targets);
+    write_popup_menus(&mut script, config);
     write_keyboard_rules(
         &mut script,
         config,
@@ -1275,6 +1699,64 @@ mod tests {
 
         assert!(disabled_block.contains("~*LAlt::return\n"));
         assert!(disabled_block.contains("~*LAlt up::GeneratedRemapKeyUp(\"LAlt\")\n"));
+    }
+
+    #[test]
+    fn popup_menu_emits_nested_menus_accelerators_and_disabled_empty_submenu() {
+        let mut cfg = default_app_config();
+        cfg.popup_menus = vec![crate::config::PopupMenu {
+            id: "menu-demo".into(),
+            name: "Demo".into(),
+            items: vec![
+                PopupMenuItem::Submenu {
+                    id: "sub-1".into(),
+                    label: "A & B".into(),
+                    items: vec![],
+                },
+                PopupMenuItem::Separator {
+                    id: "sep-1".into(),
+                },
+                PopupMenuItem::Command {
+                    id: "cmd-1".into(),
+                    label: None,
+                    action: Action {
+                        id: "act-copy".into(),
+                        name: "Copy".into(),
+                        action_type: "keys".into(),
+                        value: "^c".into(),
+                    },
+                },
+                PopupMenuItem::Command {
+                    id: "cmd-2".into(),
+                    label: Some("Custom Paste".into()),
+                    action: Action {
+                        id: "act-paste".into(),
+                        name: "Paste".into(),
+                        action_type: "keys".into(),
+                        value: "^v".into(),
+                    },
+                },
+            ],
+        }];
+        cfg.targets
+            .iter_mut()
+            .find(|target| target.kind == "global")
+            .unwrap()
+            .bindings
+            .push(keyboard_binding("open-menu", "R*2", "menu", "menu-demo"));
+
+        let script = generate_ahk_script(&cfg, 10);
+        assert!(script.contains("GeneratedPasteText(text)"));
+        assert!(script.contains("GeneratedShowPopupMenu(\"menu-demo\")"));
+        assert!(script.contains("GeneratedRemoveMenuCheckMargin(m)"));
+        assert!(script.contains("GeneratedRemoveMenuCheckMargin(sub_1)"));
+        assert!(script.contains("DllCall(\"User32\\EndMenu\")"));
+        assert!(script.contains("sub_1.Add(\"(空白)\", (*) => \"\")"));
+        assert!(script.contains("sub_1.Disable(\"(空白)\")"));
+        assert!(script.contains("m.Add(\" &1. A && B\", sub_1)"));
+        assert!(script.contains("m.Add()\n"));
+        assert!(script.contains("m.Add(\" &2. 複製\", GeneratedPopupAction_1)"));
+        assert!(script.contains("m.Add(\" &3. Custom Paste\", GeneratedPopupAction_2)"));
     }
 
     #[test]

@@ -8,4 +8,5 @@ export const ACTION_TYPE_LABEL_KEYS: Record<ActionType, string> = {
   remap: "dialogs.typeRemap",
   mouse: "dialogs.typeMouse",
   wheel: "dialogs.typeWheel",
+  menu: "dialogs.typeMenu",
 };
