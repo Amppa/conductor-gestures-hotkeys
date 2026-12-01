@@ -36,8 +36,9 @@ pub fn run() {
             None::<Vec<&str>>,
         ))
         .setup(|app| {
-            // A pause flag from a previous session must not start the engine paused.
+            // A pause or recording flag from a previous session must not start the engine paused.
             commands::write_pause_flag(app.handle(), false).map_err(std::io::Error::other)?;
+            commands::write_recording_flag(app.handle(), false).map_err(std::io::Error::other)?;
             tray::setup_tray(app.handle())?;
             Ok(())
         })
@@ -60,6 +61,7 @@ pub fn run() {
             commands::set_autostart,
             commands::is_engine_paused,
             commands::set_engine_paused,
+            commands::set_recording_pause,
             commands::export_config_dialog,
         ])
         .run(tauri::generate_context!())

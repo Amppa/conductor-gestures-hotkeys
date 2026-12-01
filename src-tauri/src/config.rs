@@ -66,6 +66,8 @@ pub struct KeyRemap {
 pub struct EngineConfig {
     pub enabled: bool,
     pub debug: bool,
+    #[serde(default)]
+    pub ignore_fullscreen: bool,
     pub threshold_px: i32,
     #[serde(
         default = "default_double_tap_ms",
@@ -255,7 +257,8 @@ fn default_engine_config() -> EngineConfig {
     EngineConfig {
         enabled: true,
         debug: false,
-        threshold_px: 10,
+        ignore_fullscreen: false,
+        threshold_px: 50,
         double_tap_ms: default_double_tap_ms(),
         osd_duration_ms: default_osd_duration_ms(),
         osd_font_size_px: default_osd_font_size_px(),
@@ -379,6 +382,7 @@ fn action_template(id: &str, name: &str, action_type: &str, value: &str) -> Acti
 
 fn default_action_templates() -> Vec<ActionTemplate> {
     vec![
+        action_template("act-hello", "Show Hello Dialog", "ahk", "MsgBox('Hello', 'Conductor', 'AlwaysOnTop')"),
         action_template("act-back", "Back", "keys", "!{Left}"),
         action_template("act-forward", "Forward", "keys", "!{Right}"),
         action_template("act-close-tab", "Close Tab", "keys", "^w"),
@@ -387,6 +391,8 @@ fn default_action_templates() -> Vec<ActionTemplate> {
         action_template("act-show-desktop", "Show Desktop", "keys", "#d"),
         action_template("act-vol-up", "Volume Up", "keys", "{Volume_Up}"),
         action_template("act-vol-down", "Volume Down", "keys", "{Volume_Down}"),
+        action_template("act-brightness-up", "Brightness Up", "ahk", "GeneratedAdjustBrightness(10)"),
+        action_template("act-brightness-down", "Brightness Down", "ahk", "GeneratedAdjustBrightness(-10)"),
         action_template("act-prev-tab", "Previous Tab", "keys", "^{PgUp}"),
         action_template("act-next-tab", "Next Tab", "keys", "^{PgDn}"),
         action_template("act-noop", "No-op (Mute)", "noop", ""),
@@ -416,7 +422,6 @@ fn default_action_templates() -> Vec<ActionTemplate> {
         action_template("act-toggle-ime", "Toggle IME (Ctrl+Space)", "keys", "^{Space}"),
         action_template("act-open-calc", "Open Calculator", "run", "calc.exe"),
         action_template("act-open-notepad", "Open Notepad", "run", "notepad.exe"),
-        action_template("act-hello", "Show Hello Dialog", "ahk", "MsgBox('Hello', 'Conductor', 'AlwaysOnTop')"),
         action_template("act-clipboard-history", "Clipboard History (Win+V)", "keys", "#v"),
         action_template("act-emoji-panel", "Emoji & Symbol Panel (Win+.)", "keys", "#."),
         action_template("act-paste-email", "example@gmail.com", "ahk", "GeneratedPasteText('example@gmail.com')"),
@@ -425,7 +430,7 @@ fn default_action_templates() -> Vec<ActionTemplate> {
         action_template("act-open-google-translate", "Google Translate", "ahk", "GeneratedOpenSelectedWithUrl('https://translate.google.com/?sl=auto&tl=zh-TW&text={q}')"),
         action_template("act-open-bing-translate", "Microsoft Bing Translate", "ahk", "GeneratedOpenSelectedWithUrl('https://www.bing.com/translator/?from=auto&to=zh-Hant&text={q}')"),
         action_template("act-open-chatgpt", "Copy to ChatGPT", "ahk", "GeneratedOpenSelectedWithUrl('https://chatgpt.com/?q={q}')"),
-        action_template("act-open-gemini", "Copy to Gemini", "ahk", "GeneratedOpenSelectedWithUrl('https://gemini.google.com/app')"),
+        action_template("act-open-gemini", "Copy to Gemini", "ahk", "GeneratedOpenSelectedAndPaste('https://gemini.google.com/app')"),
         action_template("act-open-selected-url", "Open Selected URL", "ahk", "GeneratedOpenSelectedUrl()"),
         action_template("act-open-conductor-settings", "Open Conductor Settings", "ahk", "GeneratedOpenConductorSettings()"),
     ]
@@ -517,7 +522,7 @@ fn default_targets() -> Vec<Target> {
             "disabled",
             "Disabled List (Bypass)",
             "disabled",
-            &["conductor.exe", "photoshop.exe"],
+            &["photoshop.exe"],
             vec![],
         ),
         target(
@@ -575,9 +580,9 @@ fn default_targets() -> Vec<Target> {
                     action("act-video-seek-backward", "Video Seek Backward 5s (←)", "keys", "{Left}"),
                 ),
                 binding(
-                    "b-corner-tr-fullscreen",
+                    "b-r-ur-fullscreen",
                     false,
-                    gesture("corner-tr", "Top-Right Corner", "CornerTR", &[]),
+                    gesture("r-diagonal-ur", "Up-Right", "R", &["UR"]),
                     action("act-video-fullscreen", "Video Fullscreen (F)", "keys", "f"),
                 ),
             ],
@@ -719,7 +724,7 @@ fn default_popup_menus() -> Vec<PopupMenu> {
             },
             PopupMenuItem::Submenu {
                 id: "pmi-jump-group".into(),
-                label: "跳轉...".into(),
+                label: "選取後跳轉...".into(),
                 items: vec![
                     PopupMenuItem::Command {
                         id: "pmi-google-search".into(),
@@ -744,7 +749,7 @@ fn default_popup_menus() -> Vec<PopupMenu> {
                     PopupMenuItem::Command {
                         id: "pmi-gemini".into(),
                         label: None,
-                        action: action("act-open-gemini", "Copy to Gemini", "ahk", "GeneratedOpenSelectedWithUrl('https://gemini.google.com/app')"),
+                        action: action("act-open-gemini", "Copy to Gemini", "ahk", "GeneratedOpenSelectedAndPaste('https://gemini.google.com/app')"),
                     },
                     PopupMenuItem::Command {
                         id: "pmi-open-selected-url".into(),
@@ -759,7 +764,18 @@ fn default_popup_menus() -> Vec<PopupMenu> {
             PopupMenuItem::Submenu {
                 id: "pmi-custom-scripts".into(),
                 label: "自訂腳本".into(),
-                items: vec![],
+                items: vec![
+                    PopupMenuItem::Command {
+                        id: "pmi-open-calc".into(),
+                        label: None,
+                        action: action("act-open-calc", "Open Calculator", "run", "calc.exe"),
+                    },
+                    PopupMenuItem::Command {
+                        id: "pmi-open-notepad".into(),
+                        label: None,
+                        action: action("act-open-notepad", "Open Notepad", "run", "notepad.exe"),
+                    },
+                ],
             },
             PopupMenuItem::Command {
                 id: "pmi-screenshot".into(),

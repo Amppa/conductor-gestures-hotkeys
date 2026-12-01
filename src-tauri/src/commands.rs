@@ -62,6 +62,22 @@ pub fn write_pause_flag(app: &tauri::AppHandle, paused: bool) -> Result<(), Stri
     }
 }
 
+pub fn write_recording_flag(app: &tauri::AppHandle, active: bool) -> Result<(), String> {
+    let flag = runtime_dir_path(app)?.join("recording.flag");
+    if active {
+        fs::write(&flag, b"1").map_err(|e| e.to_string())
+    } else if flag.exists() {
+        fs::remove_file(&flag).map_err(|e| e.to_string())
+    } else {
+        Ok(())
+    }
+}
+
+#[tauri::command]
+pub fn set_recording_pause(app: tauri::AppHandle, active: bool) -> Result<(), String> {
+    write_recording_flag(&app, active)
+}
+
 fn screen_edge_slots(trigger: &str) -> u8 {
     match trigger {
         "EdgeTop" => 3,

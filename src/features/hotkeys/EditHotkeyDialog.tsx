@@ -19,6 +19,7 @@ import {
   keyboardEventToTrigger,
   resolveCapturedHotkey,
 } from "./hotkeyTrigger";
+import { useRecordingEnginePause } from "../../shared/useRecordingEnginePause";
 
 const useStyles = makeStyles({
   surface: {
@@ -54,6 +55,7 @@ export const EditHotkeyDialog: React.FC<EditHotkeyDialogProps> = ({
 }) => {
   const styles = useStyles();
   const { t } = useTranslation();
+  useRecordingEnginePause(true);
   const [trigger, setTrigger] = useState(hotkey.trigger);
   const lastTapAtRef = useRef(0);
   const captureInputRef = useRef<HTMLInputElement>(null);

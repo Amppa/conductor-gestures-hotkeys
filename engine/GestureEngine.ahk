@@ -38,6 +38,7 @@ global gWheelLabel := "滾輪"
 global gChordWheelTriggered := false
 global gLogFile := A_ScriptDir . "\gesture.log"
 global gPauseFlagFile := A_ScriptDir . "\paused.flag"
+global gRecordingFlagFile := A_ScriptDir . "\recording.flag"
 global gMouseTriggers := ["RButton", "XButton1", "XButton2"]
 global gCapturedButtons := Map()
 global gNativeLeftDown := false
@@ -50,9 +51,44 @@ global gGeneratedRemapState := Map()
 global gGeneratedRemapDestinationCounts := Map()
 
 ; Dynamic Dispatch Hooks (Callable objects overridden by generated script)
+global gIgnoreFullscreen := false
 global gFnIsProcessDisabled := (procName) => false
 global gFnDispatchGestureAction := (trigger, stepStr, procName) => ""
 global gFnGetGestureActionName := (trigger, stepStr, procName) => ""
+
+IsWindowFullscreen(hwnd) {
+    if (!hwnd)
+        return false
+    try {
+        cls := WinGetClass(hwnd)
+        if (cls = "Progman" || cls = "WorkerW" || cls = "Shell_TrayWnd" || cls = "Shell_SecondaryTrayWnd")
+            return false
+        WinGetPos(&wx, &wy, &ww, &wh, hwnd)
+        if (ww <= 0 || wh <= 0)
+            return false
+        if (WinGetMinMax(hwnd) = 1 && (WinGetStyle(hwnd) & 0xC00000))
+            return false
+        cx := wx + (ww // 2)
+        cy := wy + (wh // 2)
+        cnt := MonitorGetCount()
+        Loop cnt {
+            MonitorGet(A_Index, &mL, &mT, &mR, &mB)
+            if (cx >= mL && cx < mR && cy >= mT && cy < mB) {
+                return (wx <= mL && wy <= mT && (wx + ww) >= mR && (wy + wh) >= mB)
+            }
+        }
+    }
+    return false
+}
+
+IsInputSuppressedAt(hwnd, procName) {
+    global gIgnoreFullscreen, gFnIsProcessDisabled
+    if (gFnIsProcessDisabled(procName))
+        return true
+    if (gIgnoreFullscreen && IsWindowFullscreen(hwnd))
+        return true
+    return false
+}
 
 ; ------------------------------------------------------------------------------
 ; Logging Helper
@@ -71,8 +107,8 @@ LogGesture(msg) {
 ; Pause State (flag file written by the Tauri host)
 ; ------------------------------------------------------------------------------
 UpdatePauseState() {
-    global gIsPaused, gPauseFlagFile
-    pausedNow := FileExist(gPauseFlagFile) ? true : false
+    global gIsPaused, gPauseFlagFile, gRecordingFlagFile
+    pausedNow := (FileExist(gPauseFlagFile) || FileExist(gRecordingFlagFile)) ? true : false
     if (pausedNow = gIsPaused)
         return
     gIsPaused := pausedNow
@@ -150,7 +186,7 @@ ShouldCaptureMouse(button) {
         return true
     MouseGetPos(, , &hwnd)
     try {
-        if gFnIsProcessDisabled(WinGetProcessName(hwnd))
+        if IsInputSuppressedAt(hwnd, WinGetProcessName(hwnd))
             return false
     }
     for candidate in gMouseTriggers {
@@ -615,7 +651,7 @@ PollHotCorner() {
             try {
                 procName := WinGetProcessName(winHwnd)
             }
-            if (!gFnIsProcessDisabled(procName) && gFnGetGestureActionName(spatial, "", procName) != "") {
+            if (!IsInputSuppressedAt(winHwnd, procName) && gFnGetGestureActionName(spatial, "", procName) != "") {
                 prevCrit := Critical("On")
                 try {
                     LogGesture("HotCorner Triggered: " . spatial . " Process: " . procName)
@@ -633,7 +669,7 @@ PollHotCorner() {
 }
 ; Adopt the host's pause state immediately; a flag may survive an engine restart.
 UpdatePauseState()
-SetTimer(UpdatePauseState, 200)
+SetTimer(UpdatePauseState, 100)
 SetTimer(PollHotCorner, 50)
 
 ; ------------------------------------------------------------------------------
@@ -658,9 +694,9 @@ OnTriggerDown(btnName) {
         procName := WinGetProcessName(winHwnd)
     }
 
-    ; Priority 3: Check blacklist (disabled apps)
-    if (gFnIsProcessDisabled(procName)) {
-        LogGesture("App disabled (blacklist): " . procName . " - Passing through " . btnName)
+    ; Priority 3: Check blacklist (disabled apps) and fullscreen ignore
+    if (IsInputSuppressedAt(winHwnd, procName)) {
+        LogGesture("App suppressed: " . procName . " - Passing through " . btnName)
         if (!isChord)
             SendEvent("{" btnName " Down}")
         return
@@ -872,7 +908,7 @@ ShouldCaptureSpatialWheel(wheelDir) {
     try {
         procName := WinGetProcessName(winHwnd)
     }
-    if (gFnIsProcessDisabled(procName))
+    if (IsInputSuppressedAt(winHwnd, procName))
         return false
 
     return gFnGetGestureActionName(spatial, wheelDir, procName) != ""
@@ -894,7 +930,7 @@ HandleSpatialWheel(wheelDir) {
         procName := WinGetProcessName(winHwnd)
     }
 
-    if (gFnIsProcessDisabled(procName))
+    if (IsInputSuppressedAt(winHwnd, procName))
         return false
 
     if (gFnGetGestureActionName(spatial, wheelDir, procName) == "")

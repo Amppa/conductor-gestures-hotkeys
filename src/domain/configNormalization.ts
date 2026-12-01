@@ -81,6 +81,8 @@ function normalizeEngine(engine?: LegacyEngineConfig): EngineConfig {
     ...engine,
     enabled: engine?.enabled ?? DEFAULT_CONFIG.engine.enabled,
     debug: engine?.debug ?? DEFAULT_CONFIG.engine.debug,
+    ignoreFullscreen:
+      engine?.ignoreFullscreen ?? DEFAULT_CONFIG.engine.ignoreFullscreen,
     thresholdPx: engine?.thresholdPx ?? DEFAULT_CONFIG.engine.thresholdPx,
     doubleTapMs: normalizeDoubleTapMs(
       engine?.doubleTapMs ?? DEFAULT_CONFIG.engine.doubleTapMs,

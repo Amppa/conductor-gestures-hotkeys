@@ -74,6 +74,7 @@ export interface EdgeScrollConfig {
 export interface EngineConfig {
   enabled: boolean;
   debug: boolean;
+  ignoreFullscreen: boolean;
   thresholdPx: number;
   doubleTapMs: number;
   osdDurationMs: number;

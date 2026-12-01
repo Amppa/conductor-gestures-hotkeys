@@ -64,7 +64,7 @@ export const DEFAULT_POPUP_MENUS: PopupMenu[] = [
       {
         id: "pmi-jump-group",
         kind: "submenu",
-        label: "跳轉...",
+        label: "選取後跳轉...",
         items: [
           {
             id: "pmi-google-search",
@@ -89,7 +89,7 @@ export const DEFAULT_POPUP_MENUS: PopupMenu[] = [
           {
             id: "pmi-gemini",
             kind: "command",
-            action: { id: "act-open-gemini", name: "Copy to Gemini", type: "ahk", value: "GeneratedOpenSelectedWithUrl('https://gemini.google.com/app')" },
+            action: { id: "act-open-gemini", name: "Copy to Gemini", type: "ahk", value: "GeneratedOpenSelectedAndPaste('https://gemini.google.com/app')" },
           },
           {
             id: "pmi-open-selected-url",
@@ -103,7 +103,18 @@ export const DEFAULT_POPUP_MENUS: PopupMenu[] = [
         id: "pmi-custom-scripts",
         kind: "submenu",
         label: "自訂腳本",
-        items: [],
+        items: [
+          {
+            id: "pmi-open-calc",
+            kind: "command",
+            action: { id: "act-open-calc", name: "Open Calculator", type: "run", value: "calc.exe" },
+          },
+          {
+            id: "pmi-open-notepad",
+            kind: "command",
+            action: { id: "act-open-notepad", name: "Open Notepad", type: "run", value: "notepad.exe" },
+          },
+        ],
       },
       {
         id: "pmi-screenshot",
@@ -479,12 +490,12 @@ export const DEFAULT_TARGETS: Target[] = [
         },
       },
       {
-        id: "b-corner-tr-fullscreen",
+        id: "b-r-ur-fullscreen",
         enabled: false,
         gesture: {
-          id: "corner-tr",
-          trigger: "CornerTR",
-          steps: [],
+          id: "r-diagonal-ur",
+          trigger: "R",
+          steps: ["UR"],
         },
         action: {
           id: "act-video-fullscreen",
@@ -502,7 +513,7 @@ export const DEFAULT_TARGETS: Target[] = [
     name: "Disabled List (Bypass)",
     enabled: true,
     kind: "disabled",
-    executables: ["conductor.exe", "photoshop.exe"],
+    executables: ["photoshop.exe"],
     bindings: [],
   },
 ];
@@ -513,7 +524,8 @@ export const DEFAULT_CONFIG: AppConfig = {
   engine: {
     enabled: true,
     debug: false,
-    thresholdPx: 10,
+    ignoreFullscreen: false,
+    thresholdPx: 50,
     doubleTapMs: 300,
     osdDurationMs: 1000,
     osdFontSizePx: 20,
@@ -595,6 +607,7 @@ export const DEFAULT_CONFIG: AppConfig = {
     { id: "key-numpad-enter", trigger: "NumpadEnter", steps: [] },
   ],
   actionTemplates: [
+    { id: "act-hello", name: "Show Hello Dialog", type: "ahk", value: "MsgBox('Hello', 'Conductor', 'AlwaysOnTop')" },
     { id: "act-back", name: "Back", type: "keys", value: "!{Left}" },
     { id: "act-forward", name: "Forward", type: "keys", value: "!{Right}" },
     { id: "act-close-tab", name: "Close Tab", type: "keys", value: "^w" },
@@ -605,6 +618,8 @@ export const DEFAULT_CONFIG: AppConfig = {
     { id: "act-show-desktop", name: "Show Desktop", type: "keys", value: "#d" },
     { id: "act-vol-up", name: "Volume Up", type: "keys", value: "{Volume_Up}" },
     { id: "act-vol-down", name: "Volume Down", type: "keys", value: "{Volume_Down}" },
+    { id: "act-brightness-up", name: "Brightness Up", type: "ahk", value: "GeneratedAdjustBrightness(10)" },
+    { id: "act-brightness-down", name: "Brightness Down", type: "ahk", value: "GeneratedAdjustBrightness(-10)" },
     { id: "act-noop", name: "No-op (Mute)", type: "noop", value: "" },
     { id: "act-cut", name: "Cut", type: "keys", value: "^x" },
     { id: "act-copy", name: "Copy", type: "keys", value: "^c" },
@@ -632,7 +647,6 @@ export const DEFAULT_CONFIG: AppConfig = {
     { id: "act-toggle-ime", name: "Toggle IME (Ctrl+Space)", type: "keys", value: "^{Space}" },
     { id: "act-open-calc", name: "Open Calculator", type: "run", value: "calc.exe" },
     { id: "act-open-notepad", name: "Open Notepad", type: "run", value: "notepad.exe" },
-    { id: "act-hello", name: "Show Hello Dialog", type: "ahk", value: "MsgBox('Hello', 'Conductor', 'AlwaysOnTop')" },
     { id: "act-clipboard-history", name: "Clipboard History (Win+V)", type: "keys", value: "#v" },
     { id: "act-emoji-panel", name: "Emoji & Symbol Panel (Win+.)", type: "keys", value: "#." },
     { id: "act-paste-email", name: "example@gmail.com", type: "ahk", value: "GeneratedPasteText('example@gmail.com')" },
@@ -641,7 +655,7 @@ export const DEFAULT_CONFIG: AppConfig = {
     { id: "act-open-google-translate", name: "Google Translate", type: "ahk", value: "GeneratedOpenSelectedWithUrl('https://translate.google.com/?sl=auto&tl=zh-TW&text={q}')" },
     { id: "act-open-bing-translate", name: "Microsoft Bing Translate", type: "ahk", value: "GeneratedOpenSelectedWithUrl('https://www.bing.com/translator/?from=auto&to=zh-Hant&text={q}')" },
     { id: "act-open-chatgpt", name: "Copy to ChatGPT", type: "ahk", value: "GeneratedOpenSelectedWithUrl('https://chatgpt.com/?q={q}')" },
-    { id: "act-open-gemini", name: "Copy to Gemini", type: "ahk", value: "GeneratedOpenSelectedWithUrl('https://gemini.google.com/app')" },
+    { id: "act-open-gemini", name: "Copy to Gemini", type: "ahk", value: "GeneratedOpenSelectedAndPaste('https://gemini.google.com/app')" },
     { id: "act-open-selected-url", name: "Open Selected URL", type: "ahk", value: "GeneratedOpenSelectedUrl()" },
     { id: "act-open-conductor-settings", name: "Open Conductor Settings", type: "ahk", value: "GeneratedOpenConductorSettings()" },
   ],

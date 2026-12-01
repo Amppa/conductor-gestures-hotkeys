@@ -54,8 +54,10 @@
     "osdFontSizeTitle": "Gesture Hint Text Size",
     "osdOpacityTitle": "Gesture Hint Opacity",
     "autostartTitle": "Start with Windows",
+    "ignoreFullscreenTitle": "Ignore gestures in fullscreen",
     "debugTitle": "Debug Logging",
-    "backupTitle": "Backup Settings"
+    "backupTitle": "Backup Settings",
+    "githubTitle": "GitHub Repository"
   },
   "backup": {
     "exportBtn": "Export",
@@ -260,6 +262,8 @@
     "act-show-desktop": "Show Desktop",
     "act-vol-up": "Volume Up",
     "act-vol-down": "Volume Down",
+    "act-brightness-up": "Brightness Up",
+    "act-brightness-down": "Brightness Down",
     "act-noop": "No-op (Mute)",
     "act-cut": "Cut",
     "act-copy": "Copy",

@@ -5,7 +5,9 @@ import {
   Switch,
   Slider,
   Select,
+  Link,
 } from "@fluentui/react-components";
+import { Open16Regular } from "@fluentui/react-icons";
 import { useTranslation } from "react-i18next";
 import { AppConfig, Language } from "../../domain/types";
 import type { RuntimeErrorReason, RuntimeStatus } from "../../app/configService";
@@ -63,7 +65,15 @@ const useStyles = makeStyles({
     width: "56px",
     textAlign: "right",
   },
+  repoLink: {
+    display: "inline-flex",
+    alignItems: "center",
+    gap: "6px",
+    width: "fit-content",
+  },
 });
+
+const GITHUB_REPO_URL = "https://github.com/Amppa/conductor-gestures-hotkeys";
 
 const runtimeLabels = {
   running: "settings.engineRunning",
@@ -144,13 +154,23 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </div>
 
         <div className={styles.row}>
+          <span className={styles.itemLabel}>{t("settings.autostartTitle")}</span>
+          <Switch
+            className={styles.switch}
+            aria-label={t("settings.autostartTitle")}
+            checked={autostartEnabled}
+            onChange={(_, data) => onToggleAutostart(data.checked)}
+          />
+        </div>
+
+        <div className={styles.row}>
           <span className={styles.itemLabel}>{t("settings.thresholdTitle")}</span>
           <div className={styles.sliderGroup}>
             <Slider
               className={styles.slider}
               aria-label={t("settings.thresholdTitle")}
-              min={5}
-              max={30}
+              min={10}
+              max={100}
               step={5}
               value={config.engine.thresholdPx}
               onChange={(_, data) => updateEngine({ thresholdPx: data.value })}
@@ -234,6 +254,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </div>
 
         <div className={styles.row}>
+          <span className={styles.itemLabel}>{t("settings.ignoreFullscreenTitle")}</span>
+          <Switch
+            className={styles.switch}
+            aria-label={t("settings.ignoreFullscreenTitle")}
+            checked={config.engine.ignoreFullscreen}
+            onChange={(_, data) => updateEngine({ ignoreFullscreen: data.checked })}
+          />
+        </div>
+
+        <div className={styles.row}>
           <span className={styles.itemLabel}>{t("settings.debugTitle")}</span>
           <Switch
             className={styles.switch}
@@ -244,18 +274,21 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </div>
 
         <div className={styles.row}>
-          <span className={styles.itemLabel}>{t("settings.autostartTitle")}</span>
-          <Switch
-            className={styles.switch}
-            aria-label={t("settings.autostartTitle")}
-            checked={autostartEnabled}
-            onChange={(_, data) => onToggleAutostart(data.checked)}
-          />
+          <span className={styles.itemLabel}>{t("settings.backupTitle")}</span>
+          <BackupSection config={config} onUpdateConfig={onUpdateConfig} />
         </div>
 
         <div className={styles.row}>
-          <span className={styles.itemLabel}>{t("settings.backupTitle")}</span>
-          <BackupSection config={config} onUpdateConfig={onUpdateConfig} />
+          <span className={styles.itemLabel}>{t("settings.githubTitle")}</span>
+          <Link
+            className={styles.repoLink}
+            href={GITHUB_REPO_URL}
+            target="_blank"
+            rel="noreferrer"
+          >
+            <span>{GITHUB_REPO_URL}</span>
+            <Open16Regular />
+          </Link>
         </div>
       </div>
     </div>

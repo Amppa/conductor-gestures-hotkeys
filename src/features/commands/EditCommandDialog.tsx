@@ -28,6 +28,7 @@ import {
   SPECIAL_SHORTCUT_KEYS,
 } from "./commandShortcut";
 import { getCommandCategory, SYSTEM_COMMANDS, type CommandCategory } from "../../domain/commandCategories";
+import { useRecordingEnginePause } from "../../shared/useRecordingEnginePause";
 
 type ScriptMode = "script" | "other";
 
@@ -80,6 +81,7 @@ export const EditCommandDialog: React.FC<EditCommandDialogProps> = ({
 }) => {
   const styles = useStyles();
   const { t } = useTranslation();
+  useRecordingEnginePause(open);
   const initialType: ActionType = category === "keyboardCommands" ? "keys" : action.type;
   const initialValue = category === "keyboardCommands" ? normalizeShortcutValue(action.value) : action.value;
 

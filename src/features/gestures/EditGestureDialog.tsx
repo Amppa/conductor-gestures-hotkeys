@@ -26,6 +26,7 @@ import { MousePreview } from "./MousePreview";
 import { MouseButtonRecorderPad } from "./MouseButtonRecorderPad";
 import { ScreenZoneEditor } from "./ScreenZoneEditor";
 import { GestureRecorderCanvas } from "./GestureRecorderCanvas";
+import { useRecordingEnginePause } from "../../shared/useRecordingEnginePause";
 
 const useStyles = makeStyles({
   surface: {
@@ -138,6 +139,7 @@ export const EditGestureDialog: React.FC<EditGestureDialogProps> = ({
 }) => {
   const styles = useStyles();
   const { t } = useTranslation();
+  useRecordingEnginePause(open);
 
   const [activeTab, setActiveTab] = useState<GestureDialogTab>("record");
   const [error, setError] = useState<string | null>(null);

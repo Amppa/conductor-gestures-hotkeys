@@ -9,6 +9,12 @@ const ACTION_RUNTIME_HELPERS: &str = r#"
 ; ------------------------------------------------------------------------------
 ; Built-in Action Runtime Helpers
 ; ------------------------------------------------------------------------------
+GeneratedSendKeys(keys) {
+    previousLevel := SendLevel(0)
+    try Send(keys)
+    finally SendLevel(previousLevel)
+}
+
 GeneratedPasteText(text) {
     hasNonText := !DllCall("User32\IsClipboardFormatAvailable", "UInt", 13) && DllCall("User32\CountClipboardFormats") > 0
     previousLevel := SendLevel(0)
@@ -74,6 +80,14 @@ GeneratedOpenSelectedWithUrl(urlTemplate) {
     Run(StrReplace(urlTemplate, "{q}", encoded))
 }
 
+GeneratedOpenSelectedAndPaste(url, delayMs := 2500) {
+    text := GeneratedCopySelectedText()
+    if (text = "")
+        return
+    Run(url)
+    SetTimer(() => GeneratedSendKeys("^v"), -delayMs)
+}
+
 GeneratedOpenSelectedUrl() {
     text := GeneratedCopySelectedText()
     if (text = "")
@@ -101,17 +115,59 @@ GeneratedOpenConductorSettings() {
         DetectHiddenWindows(prevDHW)
     }
 }
+
+GeneratedAdjustBrightness(delta) {
+    ; Try DDC/CI for the monitor under cursor first (external displays), then fall back to WMI (laptop internal panel).
+    try {
+        pt := Buffer(8, 0)
+        DllCall("User32\GetCursorPos", "Ptr", pt)
+        hMon := DllCall("User32\MonitorFromPoint", "Int64", NumGet(pt, 0, "Int64"), "UInt", 2, "Ptr")
+        cnt := 0
+        if (hMon && DllCall("Dxva2\GetNumberOfPhysicalMonitorsFromHMONITOR", "Ptr", hMon, "UInt*", &cnt) && cnt > 0) {
+            structSize := A_PtrSize + 256
+            mons := Buffer(structSize * cnt, 0)
+            if DllCall("Dxva2\GetPhysicalMonitorsFromHMONITOR", "Ptr", hMon, "UInt", cnt, "Ptr", mons) {
+                adjusted := false
+                try {
+                    Loop cnt {
+                        hPhys := NumGet(mons, (A_Index - 1) * structSize, "Ptr")
+                        minB := 0, curB := 0, maxB := 0
+                        if DllCall("Dxva2\GetMonitorBrightness", "Ptr", hPhys, "UInt*", &minB, "UInt*", &curB, "UInt*", &maxB) {
+                            nextB := Min(maxB, Max(minB, curB + delta))
+                            if DllCall("Dxva2\SetMonitorBrightness", "Ptr", hPhys, "UInt", nextB) {
+                                adjusted := true
+                            }
+                        }
+                    }
+                } finally {
+                    DllCall("Dxva2\DestroyPhysicalMonitors", "UInt", cnt, "Ptr", mons)
+                }
+                if (adjusted) {
+                    return
+                }
+            }
+        }
+    }
+    try {
+        wmi := ComObjGet("winmgmts:\\.\root\WMI")
+        curLevel := -1
+        for item in wmi.ExecQuery("SELECT CurrentBrightness FROM WmiMonitorBrightness") {
+            curLevel := item.CurrentBrightness
+            break
+        }
+        if (curLevel >= 0) {
+            nextLevel := Min(100, Max(0, curLevel + delta))
+            for method in wmi.ExecQuery("SELECT * FROM WmiMonitorBrightnessMethods") {
+                method.WmiSetBrightness(1, nextLevel)
+            }
+        }
+    }
+}
 "#;
 
 const KEYBOARD_RUNTIME_HELPERS: &str = r#"global gGeneratedRemapState := Map()
 global gGeneratedRemapDestinationCounts := Map()
 global gGeneratedLastTapTick := Map()
-
-GeneratedSendKeys(keys) {
-    previousLevel := SendLevel(0)
-    try Send(keys)
-    finally SendLevel(previousLevel)
-}
 
 GeneratedCheckDoubleTap(keyName) {
     global gGeneratedLastTapTick, gDoubleTapMs, gIsPaused
@@ -218,6 +274,8 @@ const ACTION_NAMES_ZH_TW: &[(&str, &str)] = &[
     ("act-show-desktop", "顯示桌面"),
     ("act-vol-up", "提高音量"),
     ("act-vol-down", "降低音量"),
+    ("act-brightness-up", "增加亮度"),
+    ("act-brightness-down", "減少亮度"),
     ("act-noop", "無動作"),
     ("act-cut", "剪下"),
     ("act-copy", "複製"),
@@ -270,6 +328,8 @@ const ACTION_NAMES_EN: &[(&str, &str)] = &[
     ("act-show-desktop", "Show Desktop"),
     ("act-vol-up", "Volume Up"),
     ("act-vol-down", "Volume Down"),
+    ("act-brightness-up", "Brightness Up"),
+    ("act-brightness-down", "Brightness Down"),
     ("act-noop", "No-op (Mute)"),
     ("act-cut", "Cut"),
     ("act-copy", "Copy"),
@@ -608,8 +668,12 @@ fn write_header(script: &mut String, config: &AppConfig, revision: u64) {
         bool_literal(config.edge_scroll.enabled)
     ));
     script.push_str(&format!(
-        "global gDebugLogEnabled := {}\n\n",
+        "global gDebugLogEnabled := {}\n",
         bool_literal(config.engine.debug)
+    ));
+    script.push_str(&format!(
+        "global gIgnoreFullscreen := {}\n\n",
+        bool_literal(config.engine.ignore_fullscreen)
     ));
 
     // Connect function hooks
@@ -668,9 +732,6 @@ fn collect_disabled_executables(config: &AppConfig) -> Vec<String> {
 
     // Always include the app itself so it never intercepts gestures while
     // the user is editing or recording.
-    if !executables.iter().any(|exe| exe == "conductor.exe") {
-        executables.push("conductor.exe".to_string());
-    }
     executables
 }
 

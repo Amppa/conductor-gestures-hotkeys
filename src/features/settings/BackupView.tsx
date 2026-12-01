@@ -10,8 +10,8 @@ import {
   DialogActions,
 } from "@fluentui/react-components";
 import {
-  ArrowDownload20Regular,
-  ArrowUpload20Regular,
+  ArrowExport20Regular,
+  ArrowImport20Regular,
   ArrowReset20Regular,
   CheckmarkCircle16Regular,
   DismissCircle16Regular,
@@ -310,7 +310,7 @@ export const BackupSection: React.FC<BackupSectionProps> = ({
         {!onRecoverConfig && <Button
           size="small"
           className={styles.whiteBtn}
-          icon={<ArrowDownload20Regular />}
+          icon={<ArrowExport20Regular />}
           onClick={handleExport}
         >
           {t("backup.exportBtn")}
@@ -319,7 +319,7 @@ export const BackupSection: React.FC<BackupSectionProps> = ({
         <Button
           size="small"
           className={styles.whiteBtn}
-          icon={<ArrowUpload20Regular />}
+          icon={<ArrowImport20Regular />}
           onClick={handleSelectImportFile}
           disabled={recovering}
         >
