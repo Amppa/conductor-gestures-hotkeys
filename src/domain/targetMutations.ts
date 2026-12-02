@@ -225,6 +225,46 @@ export function removeExecutable(
   );
 }
 
+export function moveExecutable(
+  targets: Target[],
+  srcId: string,
+  dstId: string,
+  executable: string,
+): Target[] {
+  const normalized = executable.trim().toLowerCase();
+  if (!normalized || srcId === dstId) {
+    return targets;
+  }
+  const src = targets.find((target) => target.id === srcId);
+  const dst = targets.find((target) => target.id === dstId);
+  if (
+    !src ||
+    !dst ||
+    !src.executables.some((item) => item.toLowerCase() === normalized)
+  ) {
+    return targets;
+  }
+  return targets.map((target) => {
+    if (target.id === srcId) {
+      return {
+        ...target,
+        executables: target.executables.filter(
+          (item) => item.toLowerCase() !== normalized,
+        ),
+      };
+    }
+    if (target.id === dstId) {
+      const exists = target.executables.some(
+        (item) => item.toLowerCase() === normalized,
+      );
+      return exists
+        ? target
+        : { ...target, executables: [...target.executables, normalized] };
+    }
+    return target;
+  });
+}
+
 export function renameTarget(
   targets: Target[],
   targetId: string,

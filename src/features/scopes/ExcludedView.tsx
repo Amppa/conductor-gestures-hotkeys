@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, type DragEvent } from "react";
 import { useTranslation } from "react-i18next";
 import {
   Button,
@@ -29,6 +29,7 @@ import { Target } from "../../domain/types";
 import {
   addDisabledTarget,
   addExecutable,
+  moveExecutable,
   nextExcludedListNumber,
   removeExecutable,
   removeTarget,
@@ -97,8 +98,17 @@ const useStyles = makeStyles({
   disabledTagList: {
     opacity: 0.55,
   },
+  draggableTag: {
+    cursor: "grab",
+    ":active": {
+      cursor: "grabbing",
+    },
+  },
   disabledTag: {
     color: tokens.colorNeutralForeground4,
+  },
+  dropTargetCard: {
+    outline: `2px solid ${tokens.colorBrandStroke1}`,
   },
   emptyText: {
     color: tokens.colorNeutralForeground4,
@@ -127,6 +137,11 @@ export const ExcludedView: React.FC<ExcludedViewProps> = ({
   const [pendingDeleteListId, setPendingDeleteListId] = useState<string | null>(
     null,
   );
+  const [draggingExe, setDraggingExe] = useState<{
+    listId: string;
+    exe: string;
+  } | null>(null);
+  const [hoverListId, setHoverListId] = useState<string | null>(null);
 
   const excludedLists = targets.filter((target) => target.kind === "disabled");
 
@@ -178,6 +193,38 @@ export const ExcludedView: React.FC<ExcludedViewProps> = ({
     onUpdateTargets(removeExecutable(targets, listId, executable));
   };
 
+  const handleCardDragOver = (
+    event: DragEvent<HTMLElement>,
+    listId: string,
+  ) => {
+    if (!draggingExe || draggingExe.listId === listId) {
+      return;
+    }
+    event.preventDefault();
+    event.dataTransfer.dropEffect = "move";
+    setHoverListId(listId);
+  };
+
+  const handleCardDragLeave = (
+    event: DragEvent<HTMLElement>,
+    listId: string,
+  ) => {
+    if (!event.currentTarget.contains(event.relatedTarget as Node)) {
+      setHoverListId((prev) => (prev === listId ? null : prev));
+    }
+  };
+
+  const handleCardDrop = (event: DragEvent<HTMLElement>, listId: string) => {
+    event.preventDefault();
+    if (draggingExe && draggingExe.listId !== listId) {
+      onUpdateTargets(
+        moveExecutable(targets, draggingExe.listId, listId, draggingExe.exe),
+      );
+    }
+    setDraggingExe(null);
+    setHoverListId(null);
+  };
+
   const addProcessTarget = excludedLists.find(
     (item) => item.id === addProcessTargetId,
   );
@@ -212,8 +259,18 @@ export const ExcludedView: React.FC<ExcludedViewProps> = ({
           {excludedLists.map((list) => {
             const displayName = formatScopeName(t, list);
             const isDisabled = !list.enabled;
+            const isDropTarget = hoverListId === list.id;
             return (
-              <Card key={list.id} className={styles.card}>
+              <Card
+                key={list.id}
+                className={mergeClasses(
+                  styles.card,
+                  isDropTarget && styles.dropTargetCard,
+                )}
+                onDragOver={(event) => handleCardDragOver(event, list.id)}
+                onDragLeave={(event) => handleCardDragLeave(event, list.id)}
+                onDrop={(event) => handleCardDrop(event, list.id)}
+              >
                 <div className={styles.cardHeader}>
                   <div className={styles.titleGroup}>
                     <Tooltip
@@ -306,11 +363,27 @@ export const ExcludedView: React.FC<ExcludedViewProps> = ({
                     <Tag
                       key={executable}
                       dismissible
+                      draggable
                       appearance="outline"
                       size="small"
-                      className={isDisabled ? styles.disabledTag : undefined}
+                      className={mergeClasses(
+                        styles.draggableTag,
+                        isDisabled && styles.disabledTag,
+                      )}
+                      onDragStart={(event) => {
+                        event.dataTransfer.effectAllowed = "move";
+                        event.dataTransfer.setData("text/plain", executable);
+                        setDraggingExe({ listId: list.id, exe: executable });
+                      }}
+                      onDragEnd={() => {
+                        setDraggingExe(null);
+                        setHoverListId(null);
+                      }}
                       dismissIcon={{
-                        onClick: () => handleDeleteExe(list.id, executable),
+                        onClick: (event) => {
+                          event.stopPropagation();
+                          handleDeleteExe(list.id, executable);
+                        },
                       }}
                     >
                       {executable}

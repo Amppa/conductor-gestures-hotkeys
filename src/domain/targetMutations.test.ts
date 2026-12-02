@@ -4,6 +4,7 @@ import {
   addDisabledTarget,
   duplicateBinding,
   moveBinding,
+  moveExecutable,
   addExecutable,
   createEmptyBinding,
   nextExcludedListNumber,
@@ -183,6 +184,23 @@ describe("executable mutations", () => {
     const removed = removeExecutable(original, "global", "CHROME.EXE");
 
     expect(removed[0].executables).toEqual([]);
+  });
+
+  it("moves executables between lists and deduplicates in destination", () => {
+    const base: Target[] = [
+      { id: "d1", name: "List 01", enabled: true, kind: "disabled", executables: ["photoshop.exe", "acad.exe"], bindings: [] },
+      { id: "d2", name: "List 02", enabled: true, kind: "disabled", executables: ["ACAD.EXE"], bindings: [] },
+    ];
+
+    const moved = moveExecutable(base, "d1", "d2", "photoshop.exe");
+    expect(moved[0].executables).toEqual(["acad.exe"]);
+    expect(moved[1].executables).toEqual(["ACAD.EXE", "photoshop.exe"]);
+
+    const deduped = moveExecutable(moved, "d1", "d2", "acad.exe");
+    expect(deduped[0].executables).toEqual([]);
+    expect(deduped[1].executables).toEqual(["ACAD.EXE", "photoshop.exe"]);
+
+    expect(moveExecutable(deduped, "d2", "d2", "photoshop.exe")).toBe(deduped);
   });
 });
 
