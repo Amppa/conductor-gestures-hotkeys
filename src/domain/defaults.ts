@@ -244,6 +244,36 @@ export const DEFAULT_TARGETS: Target[] = [
         },
       },
       {
+        id: "g-edge-bottom-prev-window",
+        enabled: true,
+        gesture: {
+          id: "edge-bottom-wu",
+          trigger: "EdgeBottom",
+          steps: ["WU"],
+        },
+        action: {
+          id: "act-prev-window",
+          name: "Previous App",
+          type: "ahk",
+          value: "SwitchAppWindow(-1)",
+        },
+      },
+      {
+        id: "g-edge-bottom-next-window",
+        enabled: true,
+        gesture: {
+          id: "edge-bottom-wd",
+          trigger: "EdgeBottom",
+          steps: ["WD"],
+        },
+        action: {
+          id: "act-next-window",
+          name: "Next App",
+          type: "ahk",
+          value: "SwitchAppWindow(1)",
+        },
+      },
+      {
         id: "g-corner-br",
         enabled: false,
         gesture: {
@@ -636,6 +666,8 @@ export const DEFAULT_CONFIG: AppConfig = {
     { id: "act-next-tab", name: "Next Tab", type: "keys", value: "^{PgDn}" },
     { id: "act-minimize", name: "Minimize Window", type: "ahk", value: "WinMinimize('A')" },
     { id: "act-show-desktop", name: "Show Desktop", type: "keys", value: "#d" },
+    { id: "act-prev-window", name: "Previous App", type: "ahk", value: "SwitchAppWindow(-1)" },
+    { id: "act-next-window", name: "Next App", type: "ahk", value: "SwitchAppWindow(1)" },
     { id: "act-vol-up", name: "Volume Up", type: "keys", value: "{Volume_Up}" },
     { id: "act-vol-down", name: "Volume Down", type: "keys", value: "{Volume_Down}" },
     { id: "act-brightness-up", name: "Brightness Up", type: "ahk", value: "GeneratedAdjustBrightness(10)" },

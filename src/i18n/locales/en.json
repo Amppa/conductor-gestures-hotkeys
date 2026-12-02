@@ -268,6 +268,8 @@
     "act-next-tab": "Next Tab",
     "act-minimize": "Minimize Window",
     "act-show-desktop": "Show Desktop",
+    "act-prev-window": "Previous App",
+    "act-next-window": "Next App",
     "act-vol-up": "Volume Up",
     "act-vol-down": "Volume Down",
     "act-brightness-up": "Brightness Up",

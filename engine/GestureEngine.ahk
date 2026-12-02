@@ -36,6 +36,8 @@ global gOsdOpacityPct := 90
 global gOsdUnknownGestureLabel := "未知手勢"
 global gWheelLabel := "滾輪"
 global gChordWheelTriggered := false
+global gTaskSwitcherConfirmMs := 700
+global gTaskSwitcherPending := false
 global gLogFile := A_ScriptDir . "\gesture.log"
 global gPauseFlagFile := A_ScriptDir . "\paused.flag"
 global gRecordingFlagFile := A_ScriptDir . "\recording.flag"
@@ -91,6 +93,34 @@ IsInputSuppressedAt(hwnd, procName) {
     return false
 }
 
+IsTaskSwitcherActive() {
+    return WinActive("ahk_class XamlExplorerHostIslandWindow") || WinActive("ahk_class MultitaskingViewFrame")
+}
+
+; Uses Ctrl+Alt+Tab so Alt is never held down, avoiding stuck modifier keys.
+SwitchAppWindow(dir) {
+    global gTaskSwitcherConfirmMs, gTaskSwitcherPending
+    if (!IsTaskSwitcherActive()) {
+        Send("^!{Tab}")
+        if (dir < 0) {
+            Sleep(30)
+            if (IsTaskSwitcherActive())
+                Send("{Left 2}")
+        }
+    } else {
+        Send(dir < 0 ? "{Left}" : "{Right}")
+    }
+    gTaskSwitcherPending := true
+    SetTimer(ConfirmTaskSwitcher, -gTaskSwitcherConfirmMs)
+}
+
+ConfirmTaskSwitcher() {
+    global gTaskSwitcherPending
+    gTaskSwitcherPending := false
+    if (IsTaskSwitcherActive())
+        Send("{Enter}")
+}
+
 ; ------------------------------------------------------------------------------
 ; Logging Helper
 ; ------------------------------------------------------------------------------
@@ -119,7 +149,7 @@ UpdatePauseState() {
 }
 
 ResetGestureState() {
-    global gState, gSteps, gChordWheelTriggered
+    global gState, gSteps, gChordWheelTriggered, gTaskSwitcherPending
     global gCapturedButtons, gNativeLeftDown
     prevCrit := Critical("On")
     needLeftUp := false
@@ -127,7 +157,9 @@ ResetGestureState() {
         gState := STATE_IDLE
         gSteps := []
         gChordWheelTriggered := false
+        gTaskSwitcherPending := false
         SetTimer(TrackGesture, 0)
+        SetTimer(ConfirmTaskSwitcher, 0)
         ClearPendingMouseClick()
         HideGestureOSD()
         ReleaseGeneratedKeys()

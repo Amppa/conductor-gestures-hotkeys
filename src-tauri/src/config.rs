@@ -389,6 +389,8 @@ fn default_action_templates() -> Vec<ActionTemplate> {
         action_template("act-reopen-tab", "Reopen Closed Tab", "keys", "^+t"),
         action_template("act-minimize", "Minimize Window", "ahk", "WinMinimize('A')"),
         action_template("act-show-desktop", "Show Desktop", "keys", "#d"),
+        action_template("act-prev-window", "Previous App", "ahk", "SwitchAppWindow(-1)"),
+        action_template("act-next-window", "Next App", "ahk", "SwitchAppWindow(1)"),
         action_template("act-vol-up", "Volume Up", "keys", "{Volume_Up}"),
         action_template("act-vol-down", "Volume Down", "keys", "{Volume_Down}"),
         action_template("act-brightness-up", "Brightness Up", "ahk", "GeneratedAdjustBrightness(10)"),
@@ -636,6 +638,18 @@ fn default_targets() -> Vec<Target> {
                     true,
                     gesture("edge-left-wd", "Left Edge Wheel Down", "EdgeLeft", &["WD"]),
                     action("act-vol-down", "Volume Down", "keys", "{Volume_Down}"),
+                ),
+                binding(
+                    "g-edge-bottom-prev-window",
+                    true,
+                    gesture("edge-bottom-wu", "Bottom Edge Wheel Up", "EdgeBottom", &["WU"]),
+                    action("act-prev-window", "Previous App", "ahk", "SwitchAppWindow(-1)"),
+                ),
+                binding(
+                    "g-edge-bottom-next-window",
+                    true,
+                    gesture("edge-bottom-wd", "Bottom Edge Wheel Down", "EdgeBottom", &["WD"]),
+                    action("act-next-window", "Next App", "ahk", "SwitchAppWindow(1)"),
                 ),
                 binding(
                     "g-corner-br",
@@ -1227,5 +1241,36 @@ mod tests {
                 "expected {app} in default excluded apps"
             );
         }
+    }
+
+    #[test]
+    fn default_global_rules_enable_bottom_edge_app_switching() {
+        let config = default_app_config();
+        let global = config
+            .targets
+            .iter()
+            .find(|t| t.kind == "global")
+            .expect("global target should exist");
+
+        let prev = global
+            .bindings
+            .iter()
+            .find(|b| b.id == "g-edge-bottom-prev-window")
+            .expect("bottom edge prev window binding should exist");
+        let next = global
+            .bindings
+            .iter()
+            .find(|b| b.id == "g-edge-bottom-next-window")
+            .expect("bottom edge next window binding should exist");
+
+        assert!(prev.enabled);
+        assert_eq!(prev.gesture.trigger, "EdgeBottom");
+        assert_eq!(prev.gesture.steps, vec!["WU"]);
+        assert_eq!(prev.action.id, "act-prev-window");
+
+        assert!(next.enabled);
+        assert_eq!(next.gesture.trigger, "EdgeBottom");
+        assert_eq!(next.gesture.steps, vec!["WD"]);
+        assert_eq!(next.action.id, "act-next-window");
     }
 }
