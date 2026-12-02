@@ -1,17 +1,21 @@
 import { describe, expect, it } from "vitest";
 import {
   addBinding,
+  addDisabledTarget,
   duplicateBinding,
   moveBinding,
   addExecutable,
   createEmptyBinding,
+  nextExcludedListNumber,
   removeBinding,
   removeExecutable,
+  removeTarget,
   renameTarget,
   replaceBindingAction,
   replaceBindingGesture,
   replaceConflictingBindings,
   setBindingEnabled,
+  setTargetEnabled,
 } from "./targetMutations";
 import { Action, Binding, Gesture, Target } from "./types";
 
@@ -188,6 +192,31 @@ describe("target mutations", () => {
 
     expect(renameTarget(original, "global", "  Work  ")[0].name).toBe("Work");
     expect(renameTarget(original, "global", "   ")[0].name).toBe("Global");
+  });
+
+  it("toggles target enabled state", () => {
+    const original = targets();
+    const disabled = setTargetEnabled(original, "global", false);
+    const reenabled = setTargetEnabled(disabled, "global", true);
+
+    expect(disabled[0].enabled).toBe(false);
+    expect(reenabled[0].enabled).toBe(true);
+  });
+
+  it("adds and removes disabled lists and computes next list number", () => {
+    const base = targets();
+    expect(nextExcludedListNumber(base)).toBe("01");
+
+    const withFirst = addDisabledTarget(base, "排除清單01");
+    expect(withFirst).toHaveLength(2);
+    expect(withFirst[1].kind).toBe("disabled");
+    expect(withFirst[1].enabled).toBe(true);
+    expect(nextExcludedListNumber(withFirst)).toBe("02");
+
+    const withSecond = addDisabledTarget(withFirst, "排除清單02");
+    const afterDeleteFirst = removeTarget(withSecond, withFirst[1].id);
+    expect(afterDeleteFirst).toHaveLength(2);
+    expect(nextExcludedListNumber(afterDeleteFirst)).toBe("03");
   });
 });
 

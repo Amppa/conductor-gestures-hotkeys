@@ -23,6 +23,12 @@ export function formatScopeName(
   if (target.kind === "global") {
     return t("targets.globalTitle", { defaultValue: target.name });
   }
+  if (target.kind === "disabled") {
+    if (target.name === "Disabled List (Bypass)") {
+      return t("targets.disabledTitle", { defaultValue: target.name });
+    }
+    return target.name;
+  }
   if (target.name !== "Browsers" && target.name !== "Group 01") {
     return target.name;
   }

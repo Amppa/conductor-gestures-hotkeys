@@ -516,13 +516,33 @@ fn target(
     }
 }
 
+const DEFAULT_EXCLUDED_APPS: &[&str] = &[
+    // 2D drawing and graphic design
+    "photoshop.exe",
+    "illustrator.exe",
+    "clipstudiopaint.exe",
+    "krita.exe",
+    "coreldrw.exe",
+    "affinity.exe",
+    "photo.exe",
+    "designer.exe",
+    // 3D modeling
+    "blender.exe",
+    "sketchup.exe",
+    // CAD and industrial design
+    "acad.exe",
+    "sldworks.exe",
+    "fusion360.exe",
+    "rhino.exe",
+];
+
 fn default_targets() -> Vec<Target> {
     vec![
         target(
             "disabled",
             "Disabled List (Bypass)",
             "disabled",
-            &["photoshop.exe"],
+            DEFAULT_EXCLUDED_APPS,
             vec![],
         ),
         target(
@@ -1181,5 +1201,31 @@ mod tests {
         let config: AppConfig = serde_json::from_value(value).expect("config should load");
 
         assert_eq!(config.engine.double_tap_ms, 300);
+    }
+
+    #[test]
+    fn default_excluded_apps_include_drawing_and_cad_presets() {
+        let config = default_app_config();
+        let disabled = config
+            .targets
+            .iter()
+            .find(|t| t.kind == "disabled")
+            .expect("disabled target should exist");
+
+        for app in [
+            "photoshop.exe",
+            "coreldrw.exe",
+            "affinity.exe",
+            "photo.exe",
+            "designer.exe",
+            "blender.exe",
+            "acad.exe",
+            "sldworks.exe",
+        ] {
+            assert!(
+                disabled.executables.iter().any(|exe| exe == app),
+                "expected {app} in default excluded apps"
+            );
+        }
     }
 }

@@ -238,3 +238,48 @@ export function renameTarget(
     target.id === targetId ? { ...target, name: trimmed } : target,
   );
 }
+
+export function setTargetEnabled(
+  targets: Target[],
+  targetId: string,
+  enabled: boolean,
+): Target[] {
+  return targets.map((target) =>
+    target.id === targetId ? { ...target, enabled } : target,
+  );
+}
+
+export function addDisabledTarget(targets: Target[], name: string): Target[] {
+  const trimmed = name.trim();
+  if (!trimmed) {
+    return targets;
+  }
+  const nextTarget: Target = {
+    id: createId("disabled"),
+    name: trimmed,
+    enabled: true,
+    kind: "disabled",
+    executables: [],
+    bindings: [],
+  };
+  return [...targets, nextTarget];
+}
+
+export function removeTarget(targets: Target[], targetId: string): Target[] {
+  return targets.filter((target) => target.id !== targetId);
+}
+
+export function nextExcludedListNumber(targets: Target[]): string {
+  const disabledTargets = targets.filter((target) => target.kind === "disabled");
+  let maxNum = disabledTargets.length;
+  for (const target of disabledTargets) {
+    const match = /(\d+)\s*$/.exec(target.name);
+    if (match) {
+      const parsed = Number.parseInt(match[1], 10);
+      if (parsed > maxNum) {
+        maxNum = parsed;
+      }
+    }
+  }
+  return String(maxNum + 1).padStart(2, "0");
+}

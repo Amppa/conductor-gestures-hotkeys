@@ -154,6 +154,26 @@ export const DEFAULT_KEY_REMAPS: KeyRemap[] = [
   },
 ];
 
+export const DEFAULT_EXCLUDED_APPS: string[] = [
+  // 2D drawing and graphic design
+  "photoshop.exe",
+  "illustrator.exe",
+  "clipstudiopaint.exe",
+  "krita.exe",
+  "coreldrw.exe",
+  "affinity.exe",
+  "photo.exe",
+  "designer.exe",
+  // 3D modeling
+  "blender.exe",
+  "sketchup.exe",
+  // CAD and industrial design
+  "acad.exe",
+  "sldworks.exe",
+  "fusion360.exe",
+  "rhino.exe",
+];
+
 export const DEFAULT_TARGETS: Target[] = [
   // 1. Global Default
   {
@@ -513,7 +533,7 @@ export const DEFAULT_TARGETS: Target[] = [
     name: "Disabled List (Bypass)",
     enabled: true,
     kind: "disabled",
-    executables: ["photoshop.exe"],
+    executables: [...DEFAULT_EXCLUDED_APPS],
     bindings: [],
   },
 ];
