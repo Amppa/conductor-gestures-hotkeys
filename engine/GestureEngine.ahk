@@ -55,6 +55,7 @@ global gIgnoreFullscreen := false
 global gFnIsProcessDisabled := (procName) => false
 global gFnDispatchGestureAction := (trigger, stepStr, procName) => ""
 global gFnGetGestureActionName := (trigger, stepStr, procName) => ""
+global gMatchedGestureTrigger := ""
 
 IsWindowFullscreen(hwnd) {
     if (!hwnd)
@@ -374,18 +375,18 @@ FormatTriggerName(trig) {
         case "XButton1*2", "X1*2": return "X1, X1 (側鍵1)"
         case "XButton2", "X2": return "X2(側鍵2)"
         case "XButton2*2", "X2*2": return "X2, X2 (側鍵2)"
-        case "EdgeTop": return "螢幕頂部邊緣"
-        case "EdgeBottom": return "螢幕底部邊緣"
+        case "EdgeTop": return "螢幕上側邊緣"
+        case "EdgeBottom": return "螢幕下側邊緣"
         case "EdgeLeft": return "螢幕左側邊緣"
         case "EdgeRight": return "螢幕右側邊緣"
-        case "EdgeTopLeftHalf": return "⬒ 上側左半"
-        case "EdgeTopRightHalf": return "⬒ 上側右半"
-        case "EdgeBottomLeftHalf": return "⬓ 下側左半"
-        case "EdgeBottomRightHalf": return "⬓ 下側右半"
-        case "EdgeLeftTopHalf": return "◧ 左側上半"
-        case "EdgeLeftBottomHalf": return "◧ 左側下半"
-        case "EdgeRightTopHalf": return "◨ 右側上半"
-        case "EdgeRightBottomHalf": return "◨ 右側下半"
+        case "EdgeTopLeftHalf": return "螢幕上側邊緣 左半"
+        case "EdgeTopRightHalf": return "螢幕上側邊緣 右半"
+        case "EdgeBottomLeftHalf": return "螢幕下側邊緣 左半"
+        case "EdgeBottomRightHalf": return "螢幕下側邊緣 右半"
+        case "EdgeLeftTopHalf": return "螢幕左側邊緣 上半"
+        case "EdgeLeftBottomHalf": return "螢幕左側邊緣 下半"
+        case "EdgeRightTopHalf": return "螢幕右側邊緣 上半"
+        case "EdgeRightBottomHalf": return "螢幕右側邊緣 下半"
         case "CornerTL": return "左上觸控角(TL)"
         case "CornerTR": return "右上觸控角(TR)"
         case "CornerBL": return "左下觸控角(BL)"
@@ -510,7 +511,7 @@ GetMonitorRectAt(x, y, &mL, &mT, &mR, &mB, &mW, &mH) {
 }
 
 UpdateGestureOSD(trigger, steps, procName) {
-    global gFnGetGestureActionName, gHudGui, gHudTextMain, gHudTextSub
+    global gFnGetGestureActionName, gMatchedGestureTrigger, gHudGui, gHudTextMain, gHudTextSub
     global gOsdDurationMs, gOsdFontSizePx, gOsdUnknownGestureLabel
     if (gOsdDurationMs <= 0)
         return
@@ -518,7 +519,6 @@ UpdateGestureOSD(trigger, steps, procName) {
     InitHudGui()
     SetTimer(HideGestureOSD, 0)
 
-    trigName := FormatTriggerName(trigger)
     arrows := ""
     stepStr := ""
     for i, s in steps {
@@ -526,7 +526,10 @@ UpdateGestureOSD(trigger, steps, procName) {
         stepStr .= (i == 1 ? "" : ",") . s
     }
 
+    gMatchedGestureTrigger := ""
     actionName := gFnGetGestureActionName(trigger, stepStr, procName)
+    displayTrigger := (actionName != "" && gMatchedGestureTrigger != "") ? gMatchedGestureTrigger : trigger
+    trigName := FormatTriggerName(displayTrigger)
 
     ; Update HUD Window Text
     mainStr := trigName . (arrows != "" ? " " . arrows : "")

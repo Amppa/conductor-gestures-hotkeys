@@ -319,6 +319,26 @@ gDoubleTapMs := prevDoubleMs
 gFnGetGestureActionName := prevActionGetter
 gTestResults.Push({ name: "Buffered RButton Double-Tap Dispatches RButton*2", pass: rBufferedFirst && rDoubleFired, actual: "cnt=" gDispatchCount ",trig=" gLastDispatched.trigger })
 
+; Whole-edge match displays unified whole-edge label on OSD instead of half-edge split.
+prevOsdMs := gOsdDurationMs
+prevActionGetter := gFnGetGestureActionName
+gOsdDurationMs := 200
+MockWholeEdgeGetter(trigger, steps, proc) {
+    global gMatchedGestureTrigger
+    if (GestureTriggerMatches(trigger, "EdgeLeft") && steps == "WU") {
+        gMatchedGestureTrigger := "EdgeLeft"
+        return "Volume Up"
+    }
+    return ""
+}
+gFnGetGestureActionName := MockWholeEdgeGetter
+UpdateGestureOSD("EdgeLeftTopHalf", ["WU"], "notepad.exe")
+wholeEdgeOsdOk := (gHudTextMain.Text == FormatTriggerName("EdgeLeft") . " " . FormatStepArrow("WU"))
+HideGestureOSD()
+gOsdDurationMs := prevOsdMs
+gFnGetGestureActionName := prevActionGetter
+gTestResults.Push({ name: "Whole-Edge Match Displays Unified Edge Label On OSD", pass: wholeEdgeOsdOk, actual: wholeEdgeOsdOk ? "EdgeLeft" : gHudTextMain.Text })
+
 ; Compile Summary Report to JSON
 allPassed := true
 jsonItems := ""

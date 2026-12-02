@@ -792,7 +792,7 @@ fn write_gesture_matches(
     global_targets: &[&Target],
     write_group_comment: impl Fn(&mut String, &Target),
     global_comment: &str,
-    write_match_body: impl Fn(&mut String, &Action, &str),
+    write_match_body: impl Fn(&mut String, &Action, &str, &str),
 ) {
     let write_target_matches = |script: &mut String, target: &Target, indent: &str| {
         for binding in ordered_gesture_bindings(target) {
@@ -801,7 +801,7 @@ fn write_gesture_matches(
             script.push_str(&format!(
                 "{indent}if (GestureTriggerMatches(trigger, \"{trigger}\") && stepStr = \"{steps}\")",
             ));
-            write_match_body(script, &binding.action, indent);
+            write_match_body(script, &binding.action, &trigger, indent);
         }
     };
 
@@ -837,7 +837,7 @@ fn write_action_dispatcher(
         global_targets,
         |script, target| script.push_str(&format!("    ; Group: {}\n", target.name)),
         "    ; Priority 1: Global Fallback\n",
-        |script, action, indent| {
+        |script, action, _, indent| {
             script.push_str(" {\n");
             write_dispatch_action(script, action, &format!("{indent}    "));
             script.push_str(&format!("{indent}    return true\n{indent}}}\n"));
@@ -856,6 +856,8 @@ fn write_action_name_getter(
 ) {
     script.push_str("; Action Name Query for OSD Tip\n");
     script.push_str("GeneratedGetGestureActionName(trigger, stepStr, procName) {\n");
+    script.push_str("    global gMatchedGestureTrigger\n");
+    script.push_str("    gMatchedGestureTrigger := \"\"\n");
     script.push_str("    pLower := StrLower(procName)\n\n");
 
     write_gesture_matches(
@@ -864,9 +866,13 @@ fn write_action_name_getter(
         global_targets,
         |_, _| {},
         "",
-        |script, action, indent| {
+        |script, action, matched_trigger, indent| {
             let name = resolve_action_display_name(&action.id, &action.name, &config.language);
-            script.push_str(&format!("\n{indent}    return \"{}\"\n", ahk_quote(&name)));
+            script.push_str(&format!(
+                " {{\n{indent}    gMatchedGestureTrigger := \"{}\"\n{indent}    return \"{}\"\n{indent}}}\n",
+                ahk_quote(matched_trigger),
+                ahk_quote(&name)
+            ));
         },
     );
 
