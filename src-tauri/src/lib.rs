@@ -11,6 +11,16 @@ use std::{
 use tauri::WindowEvent;
 use tauri_plugin_autostart::MacosLauncher;
 
+const BACKGROUND_ARG: &str = "--background";
+
+fn has_background_arg<I, S>(args: I) -> bool
+where
+    I: IntoIterator<Item = S>,
+    S: AsRef<str>,
+{
+    args.into_iter().any(|arg| arg.as_ref() == BACKGROUND_ARG)
+}
+
 pub struct AppState {
     pub paused: AtomicBool,
     pub config_load_failed: AtomicBool,
@@ -33,13 +43,18 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_autostart::init(
             MacosLauncher::LaunchAgent,
-            None::<Vec<&str>>,
+            Some(vec![BACKGROUND_ARG]),
         ))
         .setup(|app| {
             // A pause or recording flag from a previous session must not start the engine paused.
             commands::write_pause_flag(app.handle(), false).map_err(std::io::Error::other)?;
             commands::write_recording_flag(app.handle(), false).map_err(std::io::Error::other)?;
             tray::setup_tray(app.handle())?;
+
+            // Main window starts hidden in tauri.conf.json to prevent startup flicker.
+            if !has_background_arg(std::env::args().skip(1)) {
+                tray::show_main_window(app.handle());
+            }
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -66,4 +81,21 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("error while running Conductor");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{has_background_arg, BACKGROUND_ARG};
+
+    #[test]
+    fn detects_background_launch_arg() {
+        assert!(has_background_arg([BACKGROUND_ARG]));
+        assert!(has_background_arg(["--other", BACKGROUND_ARG]));
+    }
+
+    #[test]
+    fn ignores_non_background_args() {
+        assert!(!has_background_arg(Vec::<&str>::new()));
+        assert!(!has_background_arg(["--minimized", "--background=false"]));
+    }
 }
